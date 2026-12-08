@@ -23,7 +23,7 @@ import {
   fetchPerpQuotes,
 } from './lib/phoenix';
 import type { PerpQuote, PerpSymbol } from './lib/phoenix';
-import { buildMintCompleteSetTx, fetchPmMarkets, getUsdgBalance, USDG_MINT } from './lib/pmAmm';
+import { buildCreateUsdgMarketTx, buildMintCompleteSetTx, fetchPmMarkets, getUsdgBalance, USDG_MINT } from './lib/pmAmm';
 import type { PmMarket } from './lib/pmAmm';
 import { simulateHybridStrategy } from './lib/riskEngine';
 import { explorerTxUrl } from './lib/devnet';
@@ -208,6 +208,23 @@ export default function App() {
 
   const openMarkets = useMemo(() => uiMarkets.filter((m) => !m.resolvedOrExpired), [uiMarkets]);
   const closedMarkets = useMemo(() => uiMarkets.filter((m) => m.resolvedOrExpired), [uiMarkets]);
+
+  
+  const [creatingPool, setCreatingPool] = useState(false);
+  const handleCreateUsdgMarket = async () => {
+    if (!publicKey || !sendTransaction || creatingPool) return;
+    setCreatingPool(true);
+    try {
+      const { tx, signers } = await buildCreateUsdgMarketTx(connection, publicKey, 'SOL > $62.00 (+3.8% Hedge Window)', 25);
+      const sig = await sendTransaction(tx, connection, { signers });
+      await connection.confirmTransaction(sig, 'confirmed');
+      await loadMarkets();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to create USDG pool');
+    } finally {
+      setCreatingPool(false);
+    }
+  };
 
   const loadMarkets = useCallback(async () => {
     setMarketsLoading(true);
@@ -553,7 +570,7 @@ export default function App() {
         <section className="lg:col-span-5 space-y-5">
           <div className="ps-bento p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold text-[#cbd5e1]">1 · Event market</h2>
+              <h2 className="text-[13px] font-semibold text-[#cbd5e1]">1 · Event market <button type="button" onClick={handleCreateUsdgMarket} disabled={creatingPool || !publicKey} style={{ marginLeft: '8px', padding: '2px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, background: 'rgba(16,185,129,0.2)', color: '#34d399', border: '1px solid rgba(52,211,153,0.4)', cursor: 'pointer' }}>{creatingPool ? 'Creating…' : '+ USDG Pool'}</button></h2>
               <div className="flex items-center gap-2">
                 <span
                   className={`ps-tag ${

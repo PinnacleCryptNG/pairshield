@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer';
 import {
   Connection,
-  PublicKey,
+  Keypair, PublicKey, SystemProgram, SYSVAR_RENT_PUBKEY,
   Transaction,
   TransactionInstruction,
 } from '@solana/web3.js';
@@ -539,4 +539,101 @@ export async function getUsdgBalance(connection: Connection, owner: PublicKey): 
   } catch {
     return 0;
   }
+}
+
+export async function buildCreateUsdgMarketTx(
+  connection: Connection,
+  creator: PublicKey,
+  title = 'SOL > $62.00 (+3.8% Hedge Window)',
+  initialUsdg = 25
+): Promise<{ tx: Transaction; signers: Keypair[]; marketPda: PublicKey }> {
+  const GLOBAL_STATE = new PublicKey('BRJBwgsW7x9ZESGbmQnhuoK6A9rEVHQ5wBdZjyJ7e8o2');
+  const globalInfo = await connection.getAccountInfo(GLOBAL_STATE);
+  if (!globalInfo) throw new Error('Global pm-AMM state not found on devnet.');
+  const nextId = view(globalInfo.data).getBigUint64(40, true);
+
+  const idBuf = new Uint8Array(8);
+  new DataView(idBuf.buffer).setBigUint64(0, nextId, true);
+
+  const [marketPda] = PublicKey.findProgramAddressSync([enc.encode('market'), idBuf], PM_AMM_PROGRAM_ID);
+  const [yesMint] = PublicKey.findProgramAddressSync([enc.encode('yes_mint'), marketPda.toBytes()], PM_AMM_PROGRAM_ID);
+  const [noMint] = PublicKey.findProgramAddressSync([enc.encode('no_mint'), marketPda.toBytes()], PM_AMM_PROGRAM_ID);
+  const poolPda = findPoolPda(marketPda);
+  const [lpMint] = PublicKey.findProgramAddressSync([enc.encode('lp_mint'), poolPda.toBytes()], PM_AMM_PROGRAM_ID);
+
+  const yesVault = Keypair.generate();
+  const noVault = Keypair.generate();
+
+  const usdgInfo = await connection.getAccountInfo(USDG_MINT);
+  const collateralTokenProgram = usdgInfo?.owner ?? TOKEN_PROGRAM_ID;
+
+  const colVault = getAssociatedTokenAddressSync(USDG_MINT, poolPda, true, collateralTokenProgram);
+  const creatorColAta = getAssociatedTokenAddressSync(USDG_MINT, creator, false, collateralTokenProgram);
+  const creatorLpAta = getAssociatedTokenAddressSync(lpMint, creator, false, TOKEN_PROGRAM_ID);
+
+  // CreateMarket ix data: disc(8) + resolution_time i64(8) + title_len u32(4) + title bytes
+  const titleBytes = enc.encode(title);
+  const cmData = new Uint8Array(20 + titleBytes.length);
+  cmData.set([0x67, 0xe2, 0x61, 0xeb, 0xc8, 0xbc, 0xfb, 0xfe], 0);
+  const resTimeSec = BigInt(Math.floor(Date.now() / 1000) + 7 * 24 * 3600);
+  new DataView(cmData.buffer).setBigInt64(8, resTimeSec, true);
+  new DataView(cmData.buffer).setUint32(16, titleBytes.length, true);
+  cmData.set(titleBytes, 20);
+
+  // InitializePool ix data: disc(8) + initial_collateral u64(8) + tail(5)
+  const ipData = new Uint8Array(21);
+  ipData.set([0x5f, 0xb4, 0x0a, 0xac, 0x54, 0xae, 0xe8, 0x28], 0);
+  new DataView(ipData.buffer).setBigUint64(8, BigInt(Math.round(initialUsdg * 1_000_000)), true);
+  ipData.set([0x01, 0x32, 0x00, 0xd4, 0x17], 16);
+
+  const tx = new Transaction();
+  tx.add(
+    createAssociatedTokenAccountIdempotentInstruction(
+      creator,
+      creatorColAta,
+      creator,
+      USDG_MINT,
+      collateralTokenProgram,
+      ASSOCIATED_TOKEN_PROGRAM_ID
+    ),
+    new TransactionInstruction({
+      programId: PM_AMM_PROGRAM_ID,
+      keys: [
+        { pubkey: creator, isSigner: true, isWritable: true },
+        { pubkey: GLOBAL_STATE, isSigner: false, isWritable: true },
+        { pubkey: marketPda, isSigner: false, isWritable: true },
+        { pubkey: USDG_MINT, isSigner: false, isWritable: false },
+        { pubkey: yesMint, isSigner: false, isWritable: true },
+        { pubkey: noMint, isSigner: false, isWritable: true },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+        { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+      ],
+      data: Buffer.from(cmData),
+    }),
+    new TransactionInstruction({
+      programId: PM_AMM_PROGRAM_ID,
+      keys: [
+        { pubkey: creator, isSigner: true, isWritable: true },
+        { pubkey: marketPda, isSigner: false, isWritable: true },
+        { pubkey: poolPda, isSigner: false, isWritable: true },
+        { pubkey: lpMint, isSigner: false, isWritable: true },
+        { pubkey: yesVault.publicKey, isSigner: true, isWritable: true },
+        { pubkey: noVault.publicKey, isSigner: true, isWritable: true },
+        { pubkey: colVault, isSigner: false, isWritable: true },
+        { pubkey: yesMint, isSigner: false, isWritable: true },
+        { pubkey: noMint, isSigner: false, isWritable: true },
+        { pubkey: USDG_MINT, isSigner: false, isWritable: false },
+        { pubkey: creatorColAta, isSigner: false, isWritable: true },
+        { pubkey: creatorLpAta, isSigner: false, isWritable: true },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+        { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: collateralTokenProgram, isSigner: false, isWritable: false },
+        { pubkey: ASSOCIATED_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+      ],
+      data: Buffer.from(ipData),
+    })
+  );
+  return { tx, signers: [yesVault, noVault], marketPda };
 }
