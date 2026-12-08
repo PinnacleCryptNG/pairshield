@@ -9,9 +9,6 @@ interface TractionEdgeBarProps {
   perpNotional?: number;
 }
 
-// PairShield's $PREDICT pm-AMM Devnet Program ID
-const PREDICT_PROGRAM_PREFIX = 'EvWE';
-
 export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
   onSelectPreset,
   selectedAmount = 25,
@@ -25,14 +22,9 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
   const [solBalance, setSolBalance] = useState<number | null>(null);
   const [liveSlot, setLiveSlot] = useState<number | null>(null);
   const [verifiedHedges, setVerifiedHedges] = useState<number>(0);
-  const [verifiedUsdgVolume, setVerifiedUsdgVolume] = useState<number>(0);
-  const [walletTxCount, setWalletTxCount] = useState<number | null>(null);
 
-  // Read only real, verified receipts from PairShield's local storage + Devnet wallet history
   const syncRealStats = useCallback(async () => {
     let localCount = 0;
-    let localVol = 0;
-
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -41,58 +33,39 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
           if (!raw) continue;
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            const validTxs = parsed.filter((item) => item && (item.txSig || item.signature || item.hash));
-            localCount += validTxs.length;
-            localVol += validTxs.reduce(
-              (sum, item) => sum + (Number(item.usdgAmount || item.hedgeSize || item.notional || item.amount) || 0),
-              0
-            );
+            localCount += parsed.filter((item) => item && (item.txSig || item.signature || item.hash)).length;
           }
         }
       }
-    } catch {
-      // Ignore non-JSON storage keys
-    }
-
+    } catch {}
     setVerifiedHedges(localCount);
-    setVerifiedUsdgVolume(Number(localVol.toFixed(2)));
 
     try {
       const slot = await connection.getSlot('confirmed');
       setLiveSlot(slot);
-    } catch {
-      // Ignore transient RPC slot error
-    }
+    } catch {}
 
     if (publicKey) {
       try {
-        const [lamports, sigs] = await Promise.all([
-          connection.getBalance(publicKey),
-          connection.getSignaturesForAddress(publicKey, { limit: 50 }),
-        ]);
+        const lamports = await connection.getBalance(publicKey);
         setSolBalance(Number((lamports / LAMPORTS_PER_SOL).toFixed(3)));
-        const confirmed = sigs.filter((s) => !s.err).length;
-        setWalletTxCount(confirmed);
-      } catch {
-        // Ignore RPC rate limit
-      }
+      } catch {}
     } else {
       setSolBalance(null);
-      setWalletTxCount(null);
     }
   }, [connection, publicKey]);
 
   useEffect(() => {
     syncRealStats();
-    const interval = setInterval(syncRealStats, 12000);
+    const interval = setInterval(syncRealStats, 15000);
     return () => clearInterval(interval);
   }, [syncRealStats, airdropStatus]);
 
-  const handleQuickGasAndPreset = async () => {
+  const handleQuickGas = async () => {
     if (onSelectPreset) onSelectPreset(25);
     if (!publicKey) {
       setAirdropStatus('done');
-      setTimeout(() => setAirdropStatus('idle'), 3000);
+      setTimeout(() => setAirdropStatus('idle'), 2500);
       return;
     }
     try {
@@ -106,116 +79,114 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
     }
   };
 
-  // Authentic PairShield Hedge Math (Perp Downside Coverage via $PREDICT Outcome Tokens)
   const hedgeSpend = Math.max(1, Number(selectedAmount) || 25);
   const safeProb = Math.min(0.95, Math.max(0.05, impliedProb));
-  const outcomeTokensMinted = +(hedgeSpend / safeProb).toFixed(2);
-  const grossPayoutOnCatalyst = +outcomeTokensMinted.toFixed(2);
-  const netProtectionOffset = +(grossPayoutOnCatalyst - hedgeSpend).toFixed(2);
-  const perpCoveragePct = Math.min(100, +((grossPayoutOnCatalyst / Math.max(1, perpNotional)) * 100).toFixed(1));
+  const tokensMinted = +(hedgeSpend / safeProb).toFixed(2);
+  const netOffset = +(tokensMinted - hedgeSpend).toFixed(2);
+  const coveragePct = Math.min(100, +((tokensMinted / Math.max(1, perpNotional)) * 100).toFixed(0));
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 pt-3 pb-1 space-y-2.5">
-      {/* Live On-Chain Devnet Telemetry Bar (Zero Mocked Numbers) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-slate-950/85 backdrop-blur-md px-4 py-2.5 shadow-lg shadow-emerald-950/20">
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            Devnet RPC Live {liveSlot ? `#${liveSlot.toLocaleString()}` : ''}
+    <div
+      style={{
+        width: '100%',
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '10px',
+        padding: '8px 20px',
+        background: 'rgba(9, 14, 26, 0.92)',
+        borderBottom: '1px solid rgba(16, 185, 129, 0.22)',
+        fontSize: '12px',
+        color: '#cbd5e1',
+        boxSizing: 'border-box',
+      }}
+    >
+      {/* Left: Live Devnet Telemetry */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '14px' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#34d399', fontWeight: 600 }}>
+          <span
+            style={{
+              width: '7px',
+              height: '7px',
+              borderRadius: '50%',
+              background: '#34d399',
+              display: 'inline-block',
+            }}
+          />
+          Devnet Live {liveSlot ? `#${liveSlot.toLocaleString()}` : ''}
+        </span>
+        <span>
+          pm-AMM: <strong style={{ color: '#f8fafc', fontFamily: 'monospace' }}>EvWE…5yV</strong>
+        </span>
+        <span>
+          Session Hedges: <strong style={{ color: '#f8fafc' }}>{verifiedHedges}</strong>
+        </span>
+        <span>
+          Est. Shield: <strong style={{ color: '#38bdf8' }}>{tokensMinted} tokens (+${netOffset} offset / {coveragePct}%)</strong>
+        </span>
+        {solBalance !== null && (
+          <span>
+            Gas: <strong style={{ color: '#e2e8f0' }}>{solBalance} SOL</strong>
           </span>
-
-          <span className="text-slate-400">
-            Program: <strong className="font-mono text-slate-200">{PREDICT_PROGRAM_PREFIX}…5yV</strong>
-          </span>
-
-          <span className="text-slate-400">
-            Session Hedges: <strong className="text-white">{verifiedHedges}</strong>
-          </span>
-
-          {verifiedUsdgVolume > 0 && (
-            <span className="text-slate-400">
-              Verified Volume: <strong className="text-emerald-300">${verifiedUsdgVolume} USDG</strong>
-            </span>
-          )}
-
-          {walletTxCount !== null && (
-            <span className="text-slate-400">
-              Wallet Devnet Txs: <strong className="text-cyan-300">{walletTxCount}</strong>
-            </span>
-          )}
-
-          {solBalance !== null && (
-            <span className="text-slate-400">
-              Gas: <strong className="text-slate-200">{solBalance} SOL</strong>
-            </span>
-          )}
-        </div>
-
-        {/* Instant Hedge Size Presets + 1-Click Devnet SOL Gas Drip */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="hidden sm:flex items-center gap-1 rounded-lg bg-slate-900/90 p-1 border border-slate-800">
-            {[10, 25, 50].map((amt) => (
-              <button
-                key={amt}
-                type="button"
-                onClick={() => onSelectPreset && onSelectPreset(amt)}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-                  hedgeSpend === amt
-                    ? 'bg-emerald-500 text-slate-950 font-semibold'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
-                }`}
-              >
-                ${amt} USDG
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleQuickGasAndPreset}
-            disabled={airdropStatus === 'loading'}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 hover:brightness-110 transition disabled:opacity-60 cursor-pointer"
-          >
-            {airdropStatus === 'loading'
-              ? 'Requesting Devnet SOL...'
-              : airdropStatus === 'done'
-              ? '✓ Gas + $25 Ready'
-              : '+1 SOL Gas & $25 Hedge'}
-          </button>
-
-          {airdropStatus === 'limited' && (
-            <a
-              href="https://faucet.solana.com"
-              target="_blank"
-              rel="noreferrer"
-              className="text-[11px] text-amber-300 underline hover:text-amber-200"
-            >
-              Solana Faucet ↗
-            </a>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* PairShield Atomic Hedge Protection Preview (Perp + Outcome Leg) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-xl border border-slate-800/90 bg-slate-900/60 px-4 py-2 text-xs">
-        <div>
-          <span className="text-slate-400 block text-[11px]">Outcome Tokens Minted</span>
-          <span className="font-mono font-semibold text-white">
-            {outcomeTokensMinted} @ ${safeProb.toFixed(2)}
-          </span>
-        </div>
-        <div>
-          <span className="text-slate-400 block text-[11px]">Catalyst Payout</span>
-          <span className="font-mono font-semibold text-emerald-400">${grossPayoutOnCatalyst} USDG</span>
-        </div>
-        <div>
-          <span className="text-slate-400 block text-[11px]">Net Perp Loss Offset</span>
-          <span className="font-mono font-semibold text-cyan-300">+${netProtectionOffset} USDG</span>
-        </div>
-        <div>
-          <span className="text-slate-400 block text-[11px]">Notional Shield Ratio</span>
-          <span className="font-mono font-semibold text-slate-200">{perpCoveragePct}% Covered</span>
-        </div>
+      {/* Right: Quick Size Pills + 1-Click Gas Drip */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        {[10, 25, 50].map((amt) => (
+          <button
+            key={amt}
+            type="button"
+            onClick={() => onSelectPreset && onSelectPreset(amt)}
+            style={{
+              padding: '3px 9px',
+              borderRadius: '6px',
+              border: hedgeSpend === amt ? '1px solid #10b981' : '1px solid rgba(148, 163, 184, 0.25)',
+              background: hedgeSpend === amt ? '#10b981' : 'rgba(15, 23, 42, 0.8)',
+              color: hedgeSpend === amt ? '#020617' : '#e2e8f0',
+              fontWeight: 600,
+              fontSize: '11px',
+              cursor: 'pointer',
+            }}
+          >
+            ${amt}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={handleQuickGas}
+          disabled={airdropStatus === 'loading'}
+          style={{
+            padding: '4px 11px',
+            borderRadius: '6px',
+            border: 'none',
+            background: 'linear-gradient(90deg, #10b981, #06b6d4)',
+            color: '#020617',
+            fontWeight: 700,
+            fontSize: '11px',
+            cursor: 'pointer',
+            opacity: airdropStatus === 'loading' ? 0.65 : 1,
+          }}
+        >
+          {airdropStatus === 'loading'
+            ? 'Dripping SOL...'
+            : airdropStatus === 'done'
+            ? '✓ Gas Ready'
+            : '+1 SOL Gas'}
+        </button>
+
+        {airdropStatus === 'limited' && (
+          <a
+            href="https://faucet.solana.com"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: '#fbbf24', fontSize: '11px', textDecoration: 'underline' }}
+          >
+            Faucet ↗
+          </a>
+        )}
       </div>
     </div>
   );

@@ -461,6 +461,7 @@ export default function App() {
             </button>
           </div>
         </header>
+      <TractionEdgeBar />
 
         {/* Hero Content */}
         <div className="flex-1 max-w-5xl mx-auto w-full px-6 flex flex-col items-center justify-center text-center relative z-10 py-12 md:py-20">
@@ -548,8 +549,7 @@ export default function App() {
       <Navbar positionCount={positions.length} onOpenPositions={() => setDrawerOpen(true)} />
 
       <main className="max-w-7xl mx-auto w-full px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <TractionEdgeBar />
-        {/* Left: event markets + perp selector */}
+      {/* Left: event markets + perp selector */}
         <section className="lg:col-span-5 space-y-5">
           <div className="ps-bento p-5 space-y-4">
             <div className="flex items-center justify-between">
