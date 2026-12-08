@@ -1,3 +1,4 @@
+import { TractionEdgeBar } from './components/TractionEdgeBar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
@@ -547,6 +548,7 @@ export default function App() {
       <Navbar positionCount={positions.length} onOpenPositions={() => setDrawerOpen(true)} />
 
       <main className="max-w-7xl mx-auto w-full px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <TractionEdgeBar />
         {/* Left: event markets + perp selector */}
         <section className="lg:col-span-5 space-y-5">
           <div className="ps-bento p-5 space-y-4">
