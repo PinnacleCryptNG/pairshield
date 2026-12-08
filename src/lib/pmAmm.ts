@@ -643,5 +643,9 @@ export async function buildCreateUsdgMarketTx(
       data: Buffer.from(ipData),
     })
   );
-  return { tx, signers: [yesVault, noVault], marketPda };
+  const signers = [yesVault, noVault];
+  tx.feePayer = creator;
+  tx.recentBlockhash = (await connection.getLatestBlockhash('confirmed')).blockhash;
+  tx.partialSign(...signers);
+  return { tx, signers, marketPda };
 }

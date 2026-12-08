@@ -216,6 +216,11 @@ export default function App() {
     setCreatingPool(true);
     try {
       const { tx, signers } = await buildCreateUsdgMarketTx(connection, publicKey, 'SOL > $62.00 (+3.8% Hedge Window)', 25);
+      const sim = await connection.simulateTransaction(tx);
+      if (sim.value.err) {
+        const lastLog = (sim.value.logs || []).slice(-3).join(' | ');
+        throw new Error(`Simulation failed (${JSON.stringify(sim.value.err)}): ${lastLog}`);
+      }
       const sig = await sendTransaction(tx, connection, { signers });
       await connection.confirmTransaction(sig, 'confirmed');
       await loadMarkets();
