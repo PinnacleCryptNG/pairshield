@@ -111,8 +111,7 @@ interface MarketColumnProps {
 function MarketColumn({ title, markets, selectedKey, onSelect, loading, emptyText }: MarketColumnProps) {
   return (
     <div className="min-w-0 flex flex-col gap-2">
-      <TractionEdgeBar />
-      <div className="flex items-center justify-between px-1">
+<div className="flex items-center justify-between px-1">
         <span className="text-[12px] font-semibold text-[#cbd5e1]">{title}</span>
         <span className="text-[11px] num text-[#94a3b8]">{markets.length}</span>
       </div>
