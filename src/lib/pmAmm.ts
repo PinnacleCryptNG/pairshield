@@ -550,7 +550,7 @@ export async function buildCreateUsdgMarketTx(
   const GLOBAL_STATE = new PublicKey('BRJBwgsW7x9ZESGbmQnhuoK6A9rEVHQ5wBdZjyJ7e8o2');
   const globalInfo = await connection.getAccountInfo(GLOBAL_STATE);
   if (!globalInfo) throw new Error('Global pm-AMM state not found on devnet.');
-  const nextId = view(globalInfo.data).getBigUint64(40, true);
+  const nextId = view(globalInfo.data).getBigUint64(40, true) + 1n;
 
   const idBuf = new Uint8Array(8);
   new DataView(idBuf.buffer).setBigUint64(0, nextId, true);
@@ -592,6 +592,14 @@ export async function buildCreateUsdgMarketTx(
       creator,
       creatorColAta,
       creator,
+      USDG_MINT,
+      collateralTokenProgram,
+      ASSOCIATED_TOKEN_PROGRAM_ID
+    ),
+    createAssociatedTokenAccountIdempotentInstruction(
+      creator,
+      colVault,
+      poolPda,
       USDG_MINT,
       collateralTokenProgram,
       ASSOCIATED_TOKEN_PROGRAM_ID
