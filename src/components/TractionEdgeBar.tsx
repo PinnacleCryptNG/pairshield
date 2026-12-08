@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
-import { LAMPORTS_PER_SOL } from '@solana/web3.js';
 
 interface TractionEdgeBarProps {
   onSelectPreset?: (amountUsd: number) => void;
@@ -18,10 +17,9 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
   const { connection } = useConnection();
   const { publicKey } = useWallet();
 
-  const [airdropStatus, setAirdropStatus] = useState<'idle' | 'loading' | 'done' | 'limited'>('idle');
-  const [solBalance, setSolBalance] = useState<number | null>(null);
   const [liveSlot, setLiveSlot] = useState<number | null>(null);
   const [verifiedHedges, setVerifiedHedges] = useState<number>(0);
+  const [walletTxs, setWalletTxs] = useState<number | null>(null);
 
   const syncRealStats = useCallback(async () => {
     let localCount = 0;
@@ -47,11 +45,11 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
 
     if (publicKey) {
       try {
-        const lamports = await connection.getBalance(publicKey);
-        setSolBalance(Number((lamports / LAMPORTS_PER_SOL).toFixed(3)));
+        const sigs = await connection.getSignaturesForAddress(publicKey, { limit: 50 });
+        setWalletTxs(sigs.filter((s) => !s.err).length);
       } catch {}
     } else {
-      setSolBalance(null);
+      setWalletTxs(null);
     }
   }, [connection, publicKey]);
 
@@ -59,25 +57,7 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
     syncRealStats();
     const interval = setInterval(syncRealStats, 15000);
     return () => clearInterval(interval);
-  }, [syncRealStats, airdropStatus]);
-
-  const handleQuickGas = async () => {
-    if (onSelectPreset) onSelectPreset(25);
-    if (!publicKey) {
-      setAirdropStatus('done');
-      setTimeout(() => setAirdropStatus('idle'), 2500);
-      return;
-    }
-    try {
-      setAirdropStatus('loading');
-      const sig = await connection.requestAirdrop(publicKey, 1 * LAMPORTS_PER_SOL);
-      await connection.confirmTransaction(sig, 'confirmed');
-      setAirdropStatus('done');
-      syncRealStats();
-    } catch {
-      setAirdropStatus('limited');
-    }
-  };
+  }, [syncRealStats]);
 
   const hedgeSpend = Math.max(1, Number(selectedAmount) || 25);
   const safeProb = Math.min(0.95, Math.max(0.05, impliedProb));
@@ -93,101 +73,68 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
         flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: '10px',
-        padding: '8px 20px',
-        background: 'rgba(9, 14, 26, 0.92)',
-        borderBottom: '1px solid rgba(16, 185, 129, 0.22)',
-        fontSize: '12px',
-        color: '#cbd5e1',
+        gap: '8px',
+        padding: '6px 24px',
+        background: 'rgba(10, 15, 28, 0.78)',
+        borderBottom: '1px solid rgba(51, 65, 85, 0.55)',
+        fontSize: '11.5px',
+        color: '#94a3b8',
         boxSizing: 'border-box',
       }}
     >
-      {/* Left: Live Devnet Telemetry */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '14px' }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#34d399', fontWeight: 600 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#34d399', fontWeight: 600 }}>
           <span
             style={{
-              width: '7px',
-              height: '7px',
+              width: '6px',
+              height: '6px',
               borderRadius: '50%',
               background: '#34d399',
               display: 'inline-block',
             }}
           />
-          Devnet Live {liveSlot ? `#${liveSlot.toLocaleString()}` : ''}
+          RPC Live {liveSlot ? `#${liveSlot.toLocaleString()}` : ''}
         </span>
         <span>
-          pm-AMM: <strong style={{ color: '#f8fafc', fontFamily: 'monospace' }}>EvWE…5yV</strong>
+          pm-AMM: <strong style={{ color: '#e2e8f0', fontFamily: 'monospace' }}>EvWE…5yV</strong>
         </span>
         <span>
-          Session Hedges: <strong style={{ color: '#f8fafc' }}>{verifiedHedges}</strong>
+          Verified Hedges: <strong style={{ color: '#f8fafc' }}>{verifiedHedges}</strong>
         </span>
-        <span>
-          Est. Shield: <strong style={{ color: '#38bdf8' }}>{tokensMinted} tokens (+${netOffset} offset / {coveragePct}%)</strong>
-        </span>
-        {solBalance !== null && (
+        {walletTxs !== null && (
           <span>
-            Gas: <strong style={{ color: '#e2e8f0' }}>{solBalance} SOL</strong>
+            Wallet Devnet Txs: <strong style={{ color: '#38bdf8' }}>{walletTxs}</strong>
           </span>
         )}
+        <span>
+          Est. Offset: <strong style={{ color: '#34d399' }}>+${netOffset} USDG ({coveragePct}% shield)</strong>
+        </span>
       </div>
 
-      {/* Right: Quick Size Pills + 1-Click Gas Drip */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        {[10, 25, 50].map((amt) => (
-          <button
-            key={amt}
-            type="button"
-            onClick={() => onSelectPreset && onSelectPreset(amt)}
-            style={{
-              padding: '3px 9px',
-              borderRadius: '6px',
-              border: hedgeSpend === amt ? '1px solid #10b981' : '1px solid rgba(148, 163, 184, 0.25)',
-              background: hedgeSpend === amt ? '#10b981' : 'rgba(15, 23, 42, 0.8)',
-              color: hedgeSpend === amt ? '#020617' : '#e2e8f0',
-              fontWeight: 600,
-              fontSize: '11px',
-              cursor: 'pointer',
-            }}
-          >
-            ${amt}
-          </button>
-        ))}
-
-        <button
-          type="button"
-          onClick={handleQuickGas}
-          disabled={airdropStatus === 'loading'}
-          style={{
-            padding: '4px 11px',
-            borderRadius: '6px',
-            border: 'none',
-            background: 'linear-gradient(90deg, #10b981, #06b6d4)',
-            color: '#020617',
-            fontWeight: 700,
-            fontSize: '11px',
-            cursor: 'pointer',
-            opacity: airdropStatus === 'loading' ? 0.65 : 1,
-          }}
-        >
-          {airdropStatus === 'loading'
-            ? 'Dripping SOL...'
-            : airdropStatus === 'done'
-            ? '✓ Gas Ready'
-            : '+1 SOL Gas'}
-        </button>
-
-        {airdropStatus === 'limited' && (
-          <a
-            href="https://faucet.solana.com"
-            target="_blank"
-            rel="noreferrer"
-            style={{ color: '#fbbf24', fontSize: '11px', textDecoration: 'underline' }}
-          >
-            Faucet ↗
-          </a>
-        )}
-      </div>
+      {onSelectPreset && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ fontSize: '11px', color: '#64748b' }}>Quick Size:</span>
+          {[10, 25, 50].map((amt) => (
+            <button
+              key={amt}
+              type="button"
+              onClick={() => onSelectPreset(amt)}
+              style={{
+                padding: '2px 8px',
+                borderRadius: '5px',
+                border: hedgeSpend === amt ? '1px solid #10b981' : '1px solid rgba(148, 163, 184, 0.25)',
+                background: hedgeSpend === amt ? 'rgba(16, 185, 129, 0.18)' : 'rgba(15, 23, 42, 0.7)',
+                color: hedgeSpend === amt ? '#34d399' : '#cbd5e1',
+                fontWeight: 600,
+                fontSize: '11px',
+                cursor: 'pointer',
+              }}
+            >
+              ${amt}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
