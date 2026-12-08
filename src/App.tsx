@@ -462,6 +462,7 @@ export default function App() {
           </div>
         </header>
       <TractionEdgeBar />
+      <TractionEdgeBar />
 {/* Hero Content */}
         <div className="flex-1 max-w-5xl mx-auto w-full px-6 flex flex-col items-center justify-center text-center relative z-10 py-12 md:py-20">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#13161c] border border-white/5 text-xs font-semibold text-[#cbd5e1] mb-6 shadow-lg animate-bounce">
