@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --legacy-peer-deps
+      - run: npm install --legacy-peer-deps --no-audit --no-fund
       - run: npm run build
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
