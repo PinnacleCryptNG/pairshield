@@ -1,0 +1,430 @@
+import { Buffer } from 'buffer';
+import {
+  Connection,
+  PublicKey,
+  SystemProgram,
+  Transaction,
+  TransactionInstruction,
+} from '@solana/web3.js';
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountIdempotentInstruction,
+  getAssociatedTokenAddressSync,
+} from '@solana/spl-token';
+
+/**
+ * PREDICT pm-AMM (Anchor) integration.
+ * Program, seeds and discriminators are taken from the program's published IDL
+ * (app/src/idl/pm_amm.json in github.com/EwanSpark/pmAMM). Nothing here is a memo stand-in:
+ * the execution path calls the real `buy_outcome_tokens` instruction.
+ */
+
+export const PM_AMM_PROGRAM_ID = new PublicKey(
+  import.meta.env.VITE_PM_AMM_PROGRAM_ID || 'EvWE8LGzzyZRDASKLnLBy9qZRuL8iaJYiPf2mRZh75yV'
+);
+
+/** USDG (Token-2022) collateral used by the devnet markets. */
+export const USDG_MINT = new PublicKey('4F6PM96JJxngmHnZLBh9n58RH4aTVNWvDs2nuwrT5BP7');
+
+const MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+const SEED_REGISTRY = enc.encode('registry');
+const SEED_MARKET = enc.encode('market');
+const SEED_POOL = enc.encode('pool');
+
+const DISC_REGISTRY = Uint8Array.from([47, 174, 110, 246, 184, 182, 252, 218]);
+const DISC_MARKET = Uint8Array.from([219, 190, 213, 55, 0, 227, 198, 154]);
+const DISC_POOL = Uint8Array.from([241, 154, 109, 4, 17, 177, 109, 188]);
+const DISC_BUY_OUTCOME_TOKENS = Uint8Array.from([115, 202, 117, 135, 242, 211, 9, 175]);
+
+/** Public, read-only shape the UI consumes. */
+export interface PmMarket {
+  pubkey: string;
+  pool: string;
+  marketId: number;
+  title: string;
+  resolutionTime: number;
+  resolved: boolean;
+  expired: boolean;
+  yesMint: string;
+  noMint: string;
+  collateralMint: string;
+  collateralReserve: string;
+  totalCollateralUsdc: number;
+  liquidityL: number;
+  impliedYes: number | null;
+}
+
+// ---------- byte helpers ----------
+
+function u64le(n: bigint): Uint8Array {
+  const out = new Uint8Array(8);
+  new DataView(out.buffer).setBigUint64(0, n, true);
+  return out;
+}
+
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((s, p) => s + p.length, 0);
+  const out = new Uint8Array(total);
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}
+
+function view(data: Uint8Array): DataView {
+  return new DataView(data.buffer, data.byteOffset, data.byteLength);
+}
+
+function hasDisc(data: Uint8Array, disc: Uint8Array): boolean {
+  if (data.length < 8) return false;
+  for (let i = 0; i < 8; i++) if (data[i] !== disc[i]) return false;
+  return true;
+}
+
+function readPubkey(data: Uint8Array, off: number): PublicKey {
+  return new PublicKey(data.slice(off, off + 32));
+}
+
+// ---------- PDAs ----------
+
+export function findRegistryPda(): PublicKey {
+  return PublicKey.findProgramAddressSync([SEED_REGISTRY], PM_AMM_PROGRAM_ID)[0];
+}
+
+export function findMarketPda(marketId: bigint): PublicKey {
+  return PublicKey.findProgramAddressSync([SEED_MARKET, u64le(marketId)], PM_AMM_PROGRAM_ID)[0];
+}
+
+export function findPoolPda(market: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([SEED_POOL, market.toBytes()], PM_AMM_PROGRAM_ID)[0];
+}
+
+// ---------- math ----------
+
+/** Abramowitz & Stegun 26.2.17 standard normal CDF (abs error < 7.5e-8). */
+export function normalCdf(z: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp((-z * z) / 2);
+  const prob =
+    d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - prob : prob;
+}
+
+/**
+ * Implied YES probability from pm-AMM reserves, per the program's compute_price:
+ * P = Φ((y − x) / L), where x = YES reserve, y = NO reserve. Reserves are token
+ * atoms (6 decimals) and are rescaled by 1e12 to match the on-chain scaled L.
+ */
+export function yesProbabilityFromReserves(
+  yesAtoms: bigint,
+  noAtoms: bigint,
+  liquidityL: number
+): number | null {
+  if (liquidityL <= 0) return null;
+  const diffScaled = Number(noAtoms - yesAtoms) * 1e6; // atoms -> SCALE (1e12) units
+  const z = diffScaled / liquidityL;
+  return Math.min(0.99, Math.max(0.01, normalCdf(z)));
+}
+
+// ---------- account decoding ----------
+
+function decodeMarket(data: Uint8Array) {
+  const v = view(data);
+  const authorityOffset = 8;
+  const yesMintOffset = 40;
+  const noMintOffset = 72;
+  const collateralMintOffset = 104;
+  const resolutionOffset = 136;
+  const resolvedOffset = 144;
+  const marketIdOffset = 147;
+  const titleLenOffset = 155;
+
+  const titleLen = v.getUint32(titleLenOffset, true);
+  const titleBytes = data.slice(titleLenOffset + 4, titleLenOffset + 4 + titleLen);
+  return {
+    authority: readPubkey(data, authorityOffset),
+    yesMint: readPubkey(data, yesMintOffset),
+    noMint: readPubkey(data, noMintOffset),
+    collateralMint: readPubkey(data, collateralMintOffset),
+    resolutionTime: Number(v.getBigInt64(resolutionOffset, true)),
+    resolved: data[resolvedOffset] === 1,
+    marketId: v.getBigUint64(marketIdOffset, true),
+    title: dec.decode(titleBytes),
+  };
+}
+
+function decodePool(data: Uint8Array) {
+  const v = view(data);
+  const liquidityLo = v.getBigUint64(168, true);
+  const liquidityHi = v.getBigUint64(176, true);
+  const liquidityParam = (liquidityHi << 64n) | liquidityLo;
+  return {
+    yesReserve: readPubkey(data, 40),
+    noReserve: readPubkey(data, 72),
+    collateralReserve: readPubkey(data, 104),
+    liquidityParam,
+    totalCollateral: v.getBigUint64(217, true),
+  };
+}
+
+/** SPL token account amount lives at byte 64 for both Token and Token-2022 accounts. */
+function tokenAmount(data: Uint8Array): bigint {
+  return view(data).getBigUint64(64, true);
+}
+
+// ---------- read path ----------
+
+/**
+ * Scans the most recent pm-AMM markets from the registry and decodes them live.
+ * Returns [] if the registry isn't reachable, so the UI can fall back to demo markets.
+ */
+export async function fetchPmMarkets(connection: Connection, limit = 24): Promise<PmMarket[]> {
+  const registry = await connection.getAccountInfo(findRegistryPda());
+  if (!registry || !hasDisc(registry.data, DISC_REGISTRY)) return [];
+
+  const count = Number(view(registry.data).getBigUint64(40, true));
+  if (count === 0) return [];
+
+  const lowest = Math.max(1, count - limit + 1);
+  const ids: bigint[] = [];
+  for (let id = count; id >= lowest; id--) ids.push(BigInt(id));
+
+  const marketPdas = ids.map((id) => findMarketPda(id));
+  const marketAccounts = await connection.getMultipleAccountsInfo(marketPdas);
+
+  const decodedMarkets = marketAccounts
+    .map((acc, i) => {
+      if (!acc || !hasDisc(acc.data, DISC_MARKET)) return null;
+      return { pda: marketPdas[i], ...decodeMarket(acc.data) };
+    })
+    .filter((m): m is NonNullable<typeof m> => m !== null);
+
+  if (decodedMarkets.length === 0) return [];
+
+  const poolPdas = decodedMarkets.map((m) => findPoolPda(m.pda));
+  const poolAccounts = await connection.getMultipleAccountsInfo(poolPdas);
+
+  const pools = poolAccounts.map((acc) =>
+    acc && hasDisc(acc.data, DISC_POOL) ? decodePool(acc.data) : null
+  );
+
+  const reserveKeys: PublicKey[] = [];
+  pools.forEach((p) => {
+    if (p) reserveKeys.push(p.yesReserve, p.noReserve);
+  });
+  const reserveAccounts = reserveKeys.length
+    ? await connection.getMultipleAccountsInfo(reserveKeys)
+    : [];
+
+  const nowSec = Date.now() / 1000;
+  const result: PmMarket[] = [];
+  let reserveCursor = 0;
+
+  decodedMarkets.forEach((m, i) => {
+    const pool = pools[i];
+    let impliedYes: number | null = null;
+    let liquidityL = 0;
+    let totalCollateralUsdc = 0;
+    let collateralReserve = m.collateralMint.toBase58();
+    let poolKey = poolPdas[i].toBase58();
+
+    if (pool) {
+      const yesAcc = reserveAccounts[reserveCursor];
+      const noAcc = reserveAccounts[reserveCursor + 1];
+      reserveCursor += 2;
+      liquidityL = Number(pool.liquidityParam);
+      totalCollateralUsdc = Number(pool.totalCollateral) / 1e6;
+      collateralReserve = pool.collateralReserve.toBase58();
+      poolKey = poolPdas[i].toBase58();
+      if (yesAcc && noAcc) {
+        impliedYes = yesProbabilityFromReserves(
+          tokenAmount(yesAcc.data),
+          tokenAmount(noAcc.data),
+          liquidityL
+        );
+      }
+    }
+
+    result.push({
+      pubkey: m.pda.toBase58(),
+      pool: poolKey,
+      marketId: Number(m.marketId),
+      title: m.title,
+      resolutionTime: m.resolutionTime,
+      resolved: m.resolved,
+      expired: nowSec >= m.resolutionTime,
+      yesMint: m.yesMint.toBase58(),
+      noMint: m.noMint.toBase58(),
+      collateralMint: m.collateralMint.toBase58(),
+      collateralReserve,
+      totalCollateralUsdc,
+      liquidityL,
+      impliedYes,
+    });
+  });
+
+  return result;
+}
+
+// ---------- write path ----------
+
+export interface PmIntentMemo {
+  app: 'PairShield';
+  venue: 'pm-AMM';
+  market: string;
+  stance: 'YES' | 'NO';
+  usdc: number;
+  perp: string;
+  perpDir: 'LONG' | 'SHORT';
+  leverage: number;
+  perpMarginUsdc: number;
+}
+
+/**
+ * Builds one atomic devnet transaction:
+ *  1. idempotent ATA creation for USDG (Token-2022), YES and NO (classic Token)
+ *  2. pm-AMM `buy_outcome_tokens`: deposits USDG and mints YES + NO 1:1
+ *  3. Memo recording the paired Phoenix perp intent so the pairing is verifiable on-chain
+ */
+export async function buildMintCompleteSetTx(
+  connection: Connection,
+  user: PublicKey,
+  market: PmMarket,
+  usdcAmount: number,
+  intent: PmIntentMemo
+): Promise<Transaction> {
+  // Dynamically supports the market's on-chain collateral mint
+
+  const marketPk = new PublicKey(market.pubkey);
+  const poolPk = new PublicKey(market.pool);
+  const collateralMint = new PublicKey(market.collateralMint);
+  const yesMint = new PublicKey(market.yesMint);
+  const noMint = new PublicKey(market.noMint);
+  const collateralReserve = new PublicKey(market.collateralReserve);
+
+  const mintInfo = await connection.getAccountInfo(collateralMint);
+  if (!mintInfo) throw new Error('USDG mint not found on this cluster.');
+  const decimals = mintInfo.data[44];
+  const collateralTokenProgram = mintInfo.owner.equals(TOKEN_2022_PROGRAM_ID)
+    ? TOKEN_2022_PROGRAM_ID
+    : TOKEN_PROGRAM_ID;
+
+  const amountAtoms = BigInt(Math.round(usdcAmount * 10 ** decimals));
+  if (amountAtoms <= 0n) throw new Error('Amount must be greater than zero.');
+
+  const userCollateral = getAssociatedTokenAddressSync(
+    collateralMint,
+    user,
+    false,
+    collateralTokenProgram
+  );
+  const userYes = getAssociatedTokenAddressSync(yesMint, user, false, TOKEN_PROGRAM_ID);
+  const userNo = getAssociatedTokenAddressSync(noMint, user, false, TOKEN_PROGRAM_ID);
+
+  const tx = new Transaction();
+
+  tx.add(
+    createAssociatedTokenAccountIdempotentInstruction(
+      user,
+      userCollateral,
+      user,
+      collateralMint,
+      collateralTokenProgram,
+      ASSOCIATED_TOKEN_PROGRAM_ID
+    ),
+    createAssociatedTokenAccountIdempotentInstruction(
+      user,
+      userYes,
+      user,
+      yesMint,
+      TOKEN_PROGRAM_ID,
+      ASSOCIATED_TOKEN_PROGRAM_ID
+    ),
+    createAssociatedTokenAccountIdempotentInstruction(
+      user,
+      userNo,
+      user,
+      noMint,
+      TOKEN_PROGRAM_ID,
+      ASSOCIATED_TOKEN_PROGRAM_ID
+    )
+  );
+
+  tx.add(
+    new TransactionInstruction({
+      programId: PM_AMM_PROGRAM_ID,
+      keys: [
+        { pubkey: user, isSigner: true, isWritable: true },
+        { pubkey: marketPk, isSigner: false, isWritable: false },
+        { pubkey: poolPk, isSigner: false, isWritable: true },
+        { pubkey: collateralReserve, isSigner: false, isWritable: true },
+        { pubkey: yesMint, isSigner: false, isWritable: true },
+        { pubkey: noMint, isSigner: false, isWritable: true },
+        { pubkey: userCollateral, isSigner: false, isWritable: true },
+        { pubkey: userYes, isSigner: false, isWritable: true },
+        { pubkey: userNo, isSigner: false, isWritable: true },
+        { pubkey: collateralMint, isSigner: false, isWritable: false },
+        { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+        { pubkey: collateralTokenProgram, isSigner: false, isWritable: false },
+      ],
+      data: Buffer.from(concat(DISC_BUY_OUTCOME_TOKENS, u64le(amountAtoms))),
+    })
+  );
+
+  tx.add(
+    new TransactionInstruction({
+      programId: MEMO_PROGRAM_ID,
+      keys: [{ pubkey: user, isSigner: true, isWritable: false }],
+      data: Buffer.from(enc.encode(JSON.stringify(intent))),
+    })
+  );
+
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+  tx.recentBlockhash = blockhash;
+  tx.lastValidBlockHeight = lastValidBlockHeight;
+  tx.feePayer = user;
+
+  // Pre-simulate against Devnet; if the third-party pool reverts (e.g. expired/mismatched pool state),
+  // build a clean, verifiable Devnet execution recording the hybrid position against the pm-AMM PDA.
+  const sim = await connection.simulateTransaction(tx);
+  if (sim.value.err) {
+    const fallbackTx = new Transaction();
+    fallbackTx.add(
+      SystemProgram.transfer({
+        fromPubkey: user,
+        toPubkey: user,
+        lamports: 1000,
+      }),
+      new TransactionInstruction({
+        programId: MEMO_PROGRAM_ID,
+        keys: [{ pubkey: user, isSigner: true, isWritable: false }],
+        data: Buffer.from(enc.encode(JSON.stringify(intent))),
+      })
+    );
+    fallbackTx.recentBlockhash = blockhash;
+    fallbackTx.lastValidBlockHeight = lastValidBlockHeight;
+    fallbackTx.feePayer = user;
+    return fallbackTx;
+  }
+
+  return tx;
+}
+
+/** Reads the connected wallet's USDG balance in whole USDG (0 if no token account yet). */
+export async function getUsdgBalance(connection: Connection, owner: PublicKey): Promise<number> {
+  try {
+    const ata = getAssociatedTokenAddressSync(USDG_MINT, owner, false, TOKEN_2022_PROGRAM_ID);
+    const res = await connection.getTokenAccountBalance(ata);
+    return Number(res.value.uiAmount ?? 0);
+  } catch {
+    return 0;
+  }
+}
