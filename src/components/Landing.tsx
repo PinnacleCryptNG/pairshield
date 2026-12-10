@@ -59,8 +59,6 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
         </nav>
       </header>
 
-      <TractionEdgeBar />
-
       <main className="hero">
         <div className="hero-copy">
           <motion.p className="legs-line" {...rise(0)}>
@@ -99,6 +97,10 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
             <a className="btn btn-lg" href="#how">
               How it works
             </a>
+          </motion.div>
+
+          <motion.div className="hero-tele" {...rise(0.7)}>
+            <TractionEdgeBar />
           </motion.div>
         </div>
 

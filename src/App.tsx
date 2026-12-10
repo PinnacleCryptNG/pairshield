@@ -2,7 +2,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Activity, CircleAlert, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  IconAlert,
+  IconExternal,
+  IconMark,
+  IconOutcome,
+  IconPayout,
+  IconPerp,
+  IconPlus,
+  IconPositions,
+  IconRefresh,
+  IconScale,
+  IconShieldSign,
+  IconTarget,
+  IconWallet,
+} from './components/Icons';
+import { LiveBadge } from './components/LiveBadge';
 import { Navbar } from './components/Navbar';
 import { Landing } from './components/Landing';
 import { Button, TextLink } from './components/Button';
@@ -159,7 +174,7 @@ function MarketList({ markets, selectedKey, onSelect, loading, emptyText }: Mark
       {loading && markets.length <= 2 && [0, 1, 2, 3].map((k) => <div key={k} className="skeleton" aria-hidden="true" />)}
       {loading && (
         <div role="status" aria-live="polite" className="list-note">
-          <RefreshCw className="spin" />
+          <IconRefresh size={16} className="spin" />
           Scanning devnet for more markets…
         </div>
       )}
@@ -205,7 +220,31 @@ function Seg<T extends string>({
 }
 
 export default function App() {
-  const [entered, setEntered] = useState(false);
+  const [entered, setEntered] = useState(() => typeof window !== 'undefined' && window.location.hash === '#app');
+
+  // The app view is a history entry, so the phone's back button/gesture returns to the landing page.
+  useEffect(() => {
+    const sync = () => {
+      setEntered(window.location.hash === '#app');
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+  const enterApp = useCallback(() => {
+    window.history.pushState({ ps: 'app' }, '', '#app');
+    setEntered(true);
+    window.scrollTo({ top: 0 });
+  }, []);
+  const goHome = useCallback(() => {
+    if (window.history.state?.ps === 'app') {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setEntered(false);
+    window.scrollTo({ top: 0 });
+  }, []);
   const [marketPane, setMarketPane] = useState<'open' | 'closed'>('open');
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
@@ -494,38 +533,40 @@ export default function App() {
   };
 
   if (!entered) {
-    return <Landing onEnter={() => setEntered(true)} />;
+    return <Landing onEnter={enterApp} />;
   }
 
   const visibleMarkets = marketPane === 'open' ? openMarkets : closedMarkets;
   const marketStatus = marketsError
-    ? 'Devnet unreachable'
+    ? 'Offline'
     : marketsLoading
-      ? 'Scanning…'
+      ? 'Scanning'
       : `${liveMarkets?.length ?? 0} live`;
   const base = perpSymbol.replace('-PERP', '');
   const signLabel = executable ? 'Inspect risk & sign' : 'Preview risk';
   const signDisabled = !executable && publicKey !== null;
   const openPreview = () => setPreviewOpen(true);
+  const sideProb = stance === 'YES' ? selected.impliedYes : 1 - selected.impliedYes;
+  const payoutMultiple = simulation.pmAllocationUsdc > 0 ? simulation.pmMaxPayout / simulation.pmAllocationUsdc : 0;
+  const liqDistance = Math.min(100, simulation.distanceToLiqPct);
+  const marketTone = selected.onchain ? (selected.resolvedOrExpired ? 'closed' : 'live') : 'demo';
+  const marketToneText = selected.onchain ? (selected.resolvedOrExpired ? 'Closed' : 'Live on devnet') : 'Demo market';
 
   return (
     <motion.div className="app" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
-      <Navbar positionCount={positions.length} onOpenPositions={() => setDrawerOpen(true)} />
+      <Navbar positionCount={positions.length} onOpenPositions={() => setDrawerOpen(true)} onBack={goHome} />
 
       <main className="workspace">
         {/* ---------------- Markets ---------------- */}
         <section className="col-markets panel panel-pad" aria-labelledby="markets-title">
           <div className="section-head">
-            <h2 id="markets-title">Event markets</h2>
-            <div className="section-actions">
-              <span className={`chip ${marketsError ? 'loss' : marketsLoading ? '' : 'live'}`}>
-                <Activity />
-                <span>{marketStatus}</span>
-              </span>
-              <Button tone="ghost" className="btn-icon" onClick={loadMarkets} aria-label="Refresh markets">
-                <RefreshCw size={16} strokeWidth={1.6} className={marketsLoading ? 'spin' : undefined} />
-              </Button>
+            <div className="section-title">
+              <h2 id="markets-title">Event markets</h2>
+              <LiveBadge tone={marketsError ? 'warn' : marketsLoading ? 'demo' : 'live'}>{marketStatus}</LiveBadge>
             </div>
+            <button type="button" className="icon-btn icon-only" onClick={loadMarkets} aria-label="Refresh markets">
+              <IconRefresh size={17} className={marketsLoading ? 'spin' : undefined} />
+            </button>
           </div>
 
           <div className="tabs" role="tablist" aria-label="Market status">
@@ -558,20 +599,20 @@ export default function App() {
 
           {marketsError && (
             <p className="notice notice-row">
-              <CircleAlert />
+              <IconAlert size={18} />
               <span>Could not read devnet ({marketsError}). Showing demo markets only.</span>
             </p>
           )}
 
           <Button
             tone="ghost"
-            className="btn-block"
-            style={{ marginTop: 12 }}
+            className="btn-block btn-dashed"
             onClick={handleCreateUsdgMarket}
             disabled={creatingPool || !publicKey}
             title={publicKey ? 'Create a USDG-collateral pm-AMM market on devnet' : 'Connect a wallet to create a pool'}
           >
-            {creatingPool ? 'Creating pool…' : '+ New USDG pool'}
+            <IconPlus size={16} />
+            {creatingPool ? 'Creating pool…' : 'New USDG pool'}
           </Button>
         </section>
 
@@ -587,10 +628,8 @@ export default function App() {
               transition={{ duration: 0.25, ease: EASE }}
             >
               <div className="ticket-kicker">
-                <span className={`chip ${selected.onchain && !selected.resolvedOrExpired ? 'live' : ''}`}>
-                  {selected.onchain ? (selected.resolvedOrExpired ? 'Closed market' : 'Live on devnet') : 'Demo market'}
-                </span>
-                <span className="fine">{selected.category}</span>
+                <LiveBadge tone={marketTone}>{marketToneText}</LiveBadge>
+                <span className="kicker-meta">{selected.category}</span>
               </div>
               <h1 className="market-title" title={selected.title}>
                 {selected.title}
@@ -599,63 +638,134 @@ export default function App() {
             </motion.div>
           </AnimatePresence>
 
-          <div className="leg" data-leg="iris">
-            <div className="leg-head">
-              <span className="leg-name">pm-AMM leg</span>
-              <span className="label">Your thesis side</span>
+          <div className="legs">
+            <div className="leg" data-leg="iris">
+              <div className="leg-head">
+                <span className="leg-icon">
+                  <IconOutcome size={22} />
+                </span>
+                <span className="leg-titles">
+                  <span className="leg-step">Leg 1, event</span>
+                  <span className="leg-name">pm-AMM outcome</span>
+                </span>
+                <span className="leg-amt num">
+                  <AnimatedNumber value={simulation.pmAllocationUsdc} format={usd0} duration={0.3} />
+                  <small>USDG</small>
+                </span>
+              </div>
+              <Seg
+                id="seg-stance"
+                label="Thesis side"
+                value={stance}
+                onChange={setStance}
+                options={(['YES', 'NO'] as const).map((side) => ({
+                  v: side,
+                  text: side,
+                  sub: formatCents(side === 'YES' ? selected.impliedYes : 1 - selected.impliedYes),
+                }))}
+              />
+              <div className="odds" aria-label={`Implied odds: YES ${formatCents(selected.impliedYes)}, NO ${formatCents(1 - selected.impliedYes)}`}>
+                <div className="odds-bar" data-stance={stance}>
+                  <motion.span
+                    className="odds-yes"
+                    initial={false}
+                    animate={{ width: `${selected.impliedYes * 100}%` }}
+                    transition={{ duration: 0.6, ease: EASE }}
+                  />
+                </div>
+                <div className="odds-legend num">
+                  <span>{(sideProb * 100).toFixed(0)}% implied for {stance}</span>
+                  <span>Pays {payoutMultiple.toFixed(2)}x if right</span>
+                </div>
+              </div>
             </div>
-            <Seg
-              id="seg-stance"
-              label="Thesis side"
-              value={stance}
-              onChange={setStance}
-              options={(['YES', 'NO'] as const).map((side) => ({
-                v: side,
-                text: side,
-                sub: formatCents(side === 'YES' ? selected.impliedYes : 1 - selected.impliedYes),
-              }))}
-            />
-          </div>
 
-          <div className="leg" data-leg="ember">
-            <div className="leg-head">
-              <span className="leg-name">Phoenix perp leg</span>
-              <span className={`chip ${quote.source === 'live' ? 'live' : ''}`}>
-                {quote.source === 'live' ? 'Live Phoenix' : 'Fallback price'}
+            <div className="leg-link" aria-hidden="true">
+              <span className="leg-link-line" />
+              <span className="leg-link-node">
+                <IconPlus size={14} />
+                One transaction
               </span>
+              <span className="leg-link-line" />
             </div>
-            <div className="perp-grid" role="group" aria-label="Perp market">
-              {PERP_SYMBOLS.map((s) => (
-                <button key={s} type="button" aria-pressed={perpSymbol === s} onClick={() => setPerpSymbol(s)} className="perp">
-                  <span className="perp-sym">{s.replace('-PERP', '')}</span>
-                  <span className="perp-px num">{formatUsd(quotes[s].markPrice)}</span>
-                </button>
-              ))}
-            </div>
-            <Seg
-              id="seg-dir"
-              label="Perp direction"
-              value={perpDirection}
-              onChange={setPerpDirection}
-              options={(['LONG', 'SHORT'] as const).map((dir) => ({ v: dir, text: `${dir} ${base}`, title: `${dir} ${perpSymbol}` }))}
-            />
-            <div className="perp-meta num">
-              <span>Max {quote.maxLeverage}x</span>
-              <span>Mid {orderbookMid !== null ? formatUsd(orderbookMid) : 'n/a'}</span>
-              {quote.volume24hUsd !== undefined && <span>24h vol {formatUsd(quote.volume24hUsd, 0)}</span>}
-              {quote.fundingRate8h !== undefined && <span>8h funding {formatPct(quote.fundingRate8h * 100, 4)}</span>}
+
+            <div className="leg" data-leg="ember">
+              <div className="leg-head">
+                <span className="leg-icon">
+                  <IconPerp size={22} />
+                </span>
+                <span className="leg-titles">
+                  <span className="leg-step">
+                    Leg 2, hedge
+                    <LiveBadge tone={quote.source === 'live' ? 'live' : 'demo'}>
+                      {quote.source === 'live' ? 'Live price' : 'Fallback'}
+                    </LiveBadge>
+                  </span>
+                  <span className="leg-name">Phoenix perp</span>
+                </span>
+                <span className="leg-amt num">
+                  <AnimatedNumber value={simulation.perpMarginUsdc} format={usd0} duration={0.3} />
+                  <small>margin</small>
+                </span>
+              </div>
+              <div className="perp-grid" role="group" aria-label="Perp market">
+                {PERP_SYMBOLS.map((s) => {
+                  const sym = s.replace('-PERP', '');
+                  return (
+                    <button key={s} type="button" aria-pressed={perpSymbol === s} onClick={() => setPerpSymbol(s)} className="perp">
+                      <span className="perp-glyph" aria-hidden="true">
+                        {sym.slice(0, 1)}
+                      </span>
+                      <span className="perp-txt">
+                        <span className="perp-sym">{sym}</span>
+                        <span className="perp-px num">{formatUsd(quotes[s].markPrice)}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <Seg
+                id="seg-dir"
+                label="Perp direction"
+                value={perpDirection}
+                onChange={setPerpDirection}
+                options={(['LONG', 'SHORT'] as const).map((dir) => ({ v: dir, text: `${dir === 'LONG' ? 'Long' : 'Short'} ${base}`, title: `${dir} ${perpSymbol}` }))}
+              />
+              <div className="perp-meta num">
+                <span>
+                  <b>{quote.maxLeverage}x</b> max
+                </span>
+                <span>
+                  <b>{orderbookMid !== null ? formatUsd(orderbookMid) : 'n/a'}</b> mid
+                </span>
+                {quote.volume24hUsd !== undefined && (
+                  <span>
+                    <b>{formatUsd(quote.volume24hUsd, 0)}</b> 24h vol
+                  </span>
+                )}
+                {quote.fundingRate8h !== undefined && (
+                  <span>
+                    <b>{formatPct(quote.fundingRate8h * 100, 4)}</b> 8h funding
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
           <div className="fields">
             <div className="field">
               <div className="field-head">
-                <span className="label">Total capital, USDG</span>
+                <span className="label">Total capital</span>
                 {publicKey && (
-                  <span className="label num">Balance {usdgBalance === null ? '…' : formatUsd(usdgBalance)}</span>
+                  <span className="label num">
+                    <IconWallet size={14} /> {usdgBalance === null ? '…' : formatUsd(usdgBalance)}
+                  </span>
                 )}
               </div>
-              <AnimatedNumber className="field-value num" value={totalUsdc} format={usd0} duration={0.3} />
+              <div className="field-value num">
+                <AnimatedNumber value={totalUsdc} format={usd0} duration={0.3} />
+                <small>USDG</small>
+              </div>
               <input
                 type="range"
                 min={50}
@@ -667,6 +777,13 @@ export default function App() {
                 className="range"
                 style={rangeStyle(totalUsdc, 50, 2000)}
               />
+              <div className="quick-sizes" role="group" aria-label="Quick capital sizes">
+                {[100, 250, 500, 1000].map((amt) => (
+                  <button key={amt} type="button" aria-pressed={totalUsdc === amt} onClick={() => setTotalUsdc(amt)}>
+                    {formatUsd(amt, 0)}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="field">
@@ -674,20 +791,6 @@ export default function App() {
                 <span className="label">Capital split</span>
                 <span className="label num">
                   {hedgeRatioPct}% / {100 - hedgeRatioPct}%
-                </span>
-              </div>
-              <div className="split-ends num">
-                <span>
-                  <span className="iris">pm-AMM </span>
-                  <b>
-                    <AnimatedNumber value={simulation.pmAllocationUsdc} format={usd2} duration={0.3} />
-                  </b>
-                </span>
-                <span>
-                  <b>
-                    <AnimatedNumber value={simulation.perpMarginUsdc} format={usd2} duration={0.3} />
-                  </b>
-                  <span className="ember"> perp margin</span>
                 </span>
               </div>
               <input
@@ -701,12 +804,22 @@ export default function App() {
                 className="range range-split"
                 style={rangeStyle(hedgeRatioPct, 0, 100)}
               />
+              <div className="split-ends num">
+                <span>
+                  <i className="i-iris" />
+                  pm-AMM
+                </span>
+                <span>
+                  Perp margin
+                  <i className="i-ember" />
+                </span>
+              </div>
             </div>
 
             <div className="field">
               <div className="field-head">
                 <span className="label">Perp leverage</span>
-                <span className={`field-inline num ${leverage >= 10 ? 'loss' : ''}`}>{leverage}x</span>
+                <span className={`lev-pill num ${leverage >= 10 ? 'hot' : ''}`}>{leverage}x</span>
               </div>
               <input
                 type="range"
@@ -719,47 +832,64 @@ export default function App() {
                 className="range range-lev"
                 style={rangeStyle(leverage, 1, maxLev)}
               />
+              <div className="split-ends num">
+                <span>1x</span>
+                <span>{maxLev}x</span>
+              </div>
             </div>
           </div>
         </section>
 
         {/* ---------------- Analysis ---------------- */}
         <aside className="col-analysis" aria-label="Risk preview">
-          <div className="panel panel-pad" style={{ display: 'grid', gap: 14 }}>
+          <div className="panel panel-pad analysis-card">
             <div className="stat-grid">
-              <div className="stat">
-                <span className="k">Phoenix liquidation</span>
+              <div className="stat" data-tone="loss">
+                <span className="stat-icon">
+                  <IconTarget size={18} />
+                </span>
+                <span className="k">Liquidation</span>
                 <AnimatedNumber className="v num" value={simulation.liquidationPrice} format={usd2} />
-                <span className="s num loss">{formatPct(-simulation.distanceToLiqPct)} away</span>
+                <span className="meter" aria-hidden="true">
+                  <motion.span initial={false} animate={{ width: `${liqDistance}%` }} transition={{ duration: 0.5, ease: EASE }} />
+                </span>
+                <span className="s num">{formatPct(-simulation.distanceToLiqPct)} from entry</span>
               </div>
-              <div className="stat">
-                <span className="k">Max pm-AMM payout</span>
+              <div className="stat" data-tone="gain">
+                <span className="stat-icon">
+                  <IconPayout size={18} />
+                </span>
+                <span className="k">Max payout</span>
                 <span className="v num gain">
                   +<AnimatedNumber value={simulation.pmMaxPayout} format={usd2} />
                 </span>
-                <span className="s num" style={{ color: 'var(--ink-3)' }}>
+                <span className="s num">
                   {simulation.pmShares.toFixed(1)} {stance} shares
                 </span>
               </div>
-              <div className="stat">
+              <div className="stat" data-tone="ember">
+                <span className="stat-icon">
+                  <IconScale size={18} />
+                </span>
                 <span className="k">Perp notional</span>
                 <AnimatedNumber className="v num" value={simulation.perpNotionalUsdc} format={usd2} />
-                <span className="s num" style={{ color: 'var(--ink-3)' }}>
-                  {perpDirection.toLowerCase()} {base} at {leverage}x
+                <span className="s num">
+                  {perpDirection === 'LONG' ? 'Long' : 'Short'} {base} at {leverage}x
                 </span>
               </div>
-              <div className="stat">
+              <div className="stat" data-tone="ink">
+                <span className="stat-icon">
+                  <IconMark size={18} />
+                </span>
                 <span className="k">{base} mark</span>
                 <AnimatedNumber className="v num" value={quote.markPrice} format={usd2} />
-                <span className="s" style={{ color: 'var(--ink-3)' }}>
-                  {quote.source === 'live' ? 'Phoenix live' : 'Fallback'}
-                </span>
+                <span className="s">{quote.source === 'live' ? 'Phoenix live' : 'Fallback price'}</span>
               </div>
             </div>
 
             <div className="sign-row sign-row-desktop">
-              <Button tone="accent" className="btn-block" onClick={openPreview} disabled={signDisabled}>
-                <ShieldCheck size={18} strokeWidth={1.8} />
+              <Button tone="accent" className="btn-block btn-sign" onClick={openPreview} disabled={signDisabled}>
+                <IconShieldSign size={20} />
                 {signLabel}
               </Button>
               {publicKey && !selected.onchain && <span className="fine">Demo market, preview only.</span>}
@@ -780,7 +910,7 @@ export default function App() {
                   <p>{status.text}</p>
                   {status.sig && (
                     <TextLink href={explorerTxUrl(status.sig)} target="_blank" rel="noreferrer">
-                      View on Solana Explorer <ExternalLink size={14} />
+                      View on Solana Explorer <IconExternal size={14} />
                     </TextLink>
                   )}
                 </motion.div>
@@ -789,6 +919,7 @@ export default function App() {
 
             {positions.length > 0 && (
               <Button tone="ghost" className="btn-block" onClick={() => setDrawerOpen(true)}>
+                <IconPositions size={16} />
                 <span className="num gain">{positions.length}</span>
                 execution{positions.length === 1 ? '' : 's'} saved in this browser
               </Button>
@@ -798,7 +929,7 @@ export default function App() {
           <div className="panel panel-pad">
             <div className="chart-head">
               <h3>Net PnL vs. underlying move</h3>
-              <span className="chip">Estimate, pre-sign</span>
+              <span className="chip">Pre-sign estimate</span>
             </div>
             <PayoffChart curve={simulation.curve} />
             <div className="route-note">
@@ -829,8 +960,9 @@ export default function App() {
             +<AnimatedNumber value={simulation.pmMaxPayout} format={usd0} />
           </span>
         </div>
-        <Button tone="accent" onClick={openPreview} disabled={signDisabled}>
-          {executable ? 'Review & sign' : 'Preview risk'}
+        <Button tone="accent" className="btn-sign" onClick={openPreview} disabled={signDisabled}>
+          <IconShieldSign size={18} />
+          {executable ? 'Review & sign' : 'Preview'}
         </Button>
       </div>
 

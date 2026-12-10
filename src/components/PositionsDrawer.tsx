@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { FC } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ExternalLink, X } from 'lucide-react';
+import { IconClose, IconExternal } from './Icons';
 import type { PositionRecord } from '../lib/positions';
 import { explorerTxUrl } from '../lib/devnet';
 import { formatUsd } from '../lib/format';
@@ -14,7 +14,6 @@ interface Props {
   onClear: () => void;
 }
 
-const icon = { size: 18, strokeWidth: 1.6 } as const;
 
 export const PositionsDrawer: FC<Props> = ({ open, onClose, positions, onClear }) => {
   const panelRef = useRef<HTMLElement>(null);
@@ -94,9 +93,9 @@ export const PositionsDrawer: FC<Props> = ({ open, onClose, positions, onClear }
                 <h2 id="positions-title">My positions</h2>
                 <p className="fine">On-chain activity saved in this browser, devnet</p>
               </div>
-              <Button tone="ghost" className="btn-icon" onClick={onClose} aria-label="Close">
-                <X {...icon} />
-              </Button>
+              <button type="button" className="icon-btn icon-only" onClick={onClose} aria-label="Close">
+                <IconClose size={18} />
+              </button>
             </div>
 
             <div className="drawer-body">
@@ -129,7 +128,7 @@ export const PositionsDrawer: FC<Props> = ({ open, onClose, positions, onClear }
                     <span>
                       {p.signature.slice(0, 16)}…{p.signature.slice(-12)}
                     </span>
-                    <ExternalLink {...icon} />
+                    <IconExternal size={14} />
                   </TextLink>
                 </motion.article>
               ))}
