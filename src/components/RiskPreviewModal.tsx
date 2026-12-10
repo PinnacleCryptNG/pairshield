@@ -1,7 +1,10 @@
+import { useEffect, useRef } from 'react';
 import type { FC } from 'react';
-import { AlertTriangle, CheckCircle2, Shield, X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import type { StrategySimulation } from '../lib/riskEngine';
 import { PHOENIX_ROUTE } from '../lib/phoenix';
+import { formatPct, formatSignedUsd, formatUsd, pnlClass } from '../lib/format';
+import { Button } from './Button';
 
 interface Props {
   open: boolean;
@@ -18,7 +21,7 @@ interface Props {
   error: string | null;
 }
 
-const fmt = (n: number) => `${n >= 0 ? '+' : ''}$${n.toFixed(2)}`;
+const icon = { size: 18, strokeWidth: 1.5 } as const;
 
 export const RiskPreviewModal: FC<Props> = ({
   open,
@@ -34,111 +37,148 @@ export const RiskPreviewModal: FC<Props> = ({
   sim,
   error,
 }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const root = panelRef.current;
+    const previous = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusable = () =>
+      root
+        ? [...root.querySelectorAll<HTMLElement>('button, a, input, [href], [tabindex]:not([tabindex="-1"])')].filter(
+            (el) => !el.hasAttribute('disabled')
+          )
+        : [];
+
+    focusable()[0]?.focus();
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || !root) return;
+      const items = focusable();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      previous?.focus();
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="ps-bento max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 md:p-7 bg-[#13161c]">
-        <div className="flex items-center justify-between pb-4">
-          <div className="flex items-center gap-2.5 text-[#34d399] font-semibold">
-            <span className="w-9 h-9 rounded-[12px] bg-emerald-500/15 flex items-center justify-center">
-              <Shield className="w-4 h-4" />
-            </span>
-            <span>Pre-sign risk guard</span>
-          </div>
-          <button onClick={onClose} className="ps-icon-btn" aria-label="Close">
-            <X className="w-4 h-4" />
-          </button>
+    <div className="scrim" onMouseDown={onClose}>
+      <div
+        ref={panelRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="risk-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="modal-head">
+          <h2 id="risk-title">Pre-sign risk guard</h2>
+          <Button tone="ghost" className="btn-icon" onClick={onClose} aria-label="Close">
+            <X {...icon} />
+          </Button>
         </div>
 
-        <div className="space-y-4 text-sm">
-          <div className="ps-card p-4 space-y-3">
-            <div className="flex justify-between gap-4">
-              <span className="text-[#8b95a5] shrink-0">1. pm-AMM leg</span>
-              <span className="font-semibold text-white text-right num">
-                Mint YES + NO for ${sim.pmAllocationUsdc.toFixed(2)} USDG
-              </span>
-            </div>
-            <div className="flex justify-between gap-4">
-              <span className="text-[#8b95a5] shrink-0">Your thesis</span>
-              <span className="font-semibold text-white text-right num">
-                {userStance} · {(sim.pmSideProbability * 100).toFixed(0)}¢ implied
-              </span>
-            </div>
-            <div className="flex justify-between gap-4">
-              <span className="text-[#8b95a5] shrink-0">2. Phoenix perp leg</span>
-              <span className="font-semibold text-white text-right num">
-                {perpDirection} {perpSymbol} · {leverage}x · ${sim.perpMarginUsdc.toFixed(2)} margin
-              </span>
-            </div>
-            <div className="flex justify-between gap-4 pt-3 border-t border-white/5">
-              <span className="text-[#8b95a5] shrink-0">Est. liquidation price</span>
-              <span className="font-semibold text-[#fbbf24] text-right num">
-                ${sim.liquidationPrice.toFixed(2)} (-{sim.distanceToLiqPct.toFixed(1)}%)
-              </span>
-            </div>
-            <p className="text-[11px] text-[#8b95a5] pt-1">
-              Route: {PHOENIX_ROUTE.router}. {PHOENIX_ROUTE.note}
-            </p>
-          </div>
-
-          {sim.safetyWarning && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-[18px] bg-amber-400/10 text-[#fbbf24] text-xs font-medium">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{sim.safetyWarning}</span>
-            </div>
-          )}
-
-          {!executable && (
-            <div className="p-3.5 rounded-[18px] bg-[#1a1e26] text-[#cbd5e1] text-xs font-medium">
-              This is a demo market. Only live pm-AMM markets on devnet can be executed.
-            </div>
-          )}
-
+        <dl className="defs">
           <div>
-            <p className="ps-label uppercase tracking-wider mb-2">Outcome payoff matrix · {eventTitle}</p>
-            <div className="ps-recess p-2 overflow-x-auto">
-              <table className="w-full text-xs num">
-                <thead className="text-[#8b95a5]">
-                  <tr>
-                    <th className="text-left p-2.5 font-semibold">Scenario</th>
-                    <th className="text-right p-2.5 font-semibold">Perp</th>
-                    <th className="text-right p-2.5 font-semibold">pm-AMM</th>
-                    <th className="text-right p-2.5 font-semibold">Net</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sim.scenarios.map((s) => (
-                    <tr key={s.label} className="border-t border-white/5">
-                      <td className="p-2.5 text-[#e2e8f0] font-medium">{s.label}</td>
-                      <td className={`p-2.5 text-right font-semibold ${s.perpPnl >= 0 ? 'text-[#34d399]' : 'text-[#fb7185]'}`}>{fmt(s.perpPnl)}</td>
-                      <td className={`p-2.5 text-right font-semibold ${s.pmPnl >= 0 ? 'text-[#34d399]' : 'text-[#fb7185]'}`}>{fmt(s.pmPnl)}</td>
-                      <td className={`p-2.5 text-right font-bold ${s.netPnl >= 0 ? 'text-[#34d399]' : 'text-[#fb7185]'}`}>{fmt(s.netPnl)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-[11px] text-[#8b95a5] mt-2">
-              Estimates assume the event resolves in the direction of the underlying move and no pm-AMM slippage.
-            </p>
+            <dt>1. pm-AMM leg</dt>
+            <dd className="num">Mint YES + NO for {formatUsd(sim.pmAllocationUsdc)} USDG</dd>
           </div>
+          <div>
+            <dt>Your thesis</dt>
+            <dd className="num">
+              {userStance} · {(sim.pmSideProbability * 100).toFixed(0)}¢ implied
+            </dd>
+          </div>
+          <div>
+            <dt>2. Phoenix perp leg</dt>
+            <dd className="num">
+              {perpDirection} {perpSymbol} · {leverage}x · {formatUsd(sim.perpMarginUsdc)} margin
+            </dd>
+          </div>
+          <div>
+            <dt>Est. liquidation price</dt>
+            <dd className="num">
+              {formatUsd(sim.liquidationPrice)}{' '}
+              <span className="loss">({formatPct(-sim.distanceToLiqPct)})</span>
+            </dd>
+          </div>
+        </dl>
+        <p className="fine" style={{ marginTop: 10 }}>
+          Route: {PHOENIX_ROUTE.router}. {PHOENIX_ROUTE.note}
+        </p>
+
+        {sim.safetyWarning && (
+          <div className="notice notice-row">
+            <AlertTriangle {...icon} className="shrink-0" />
+            <span>{sim.safetyWarning}</span>
+          </div>
+        )}
+
+        {!executable && (
+          <p className="notice">This is a demo market. Only live pm-AMM markets on devnet can be executed.</p>
+        )}
+
+        <h3 className="matrix-title">Outcome payoff matrix · {eventTitle}</h3>
+        <div role="table" aria-label={`Outcome payoff matrix, ${eventTitle}`}>
+          <div className="matrix-row matrix-head" role="row">
+            <span role="columnheader">Scenario</span>
+            <span className="matrix-num" role="columnheader">Perp</span>
+            <span className="matrix-num" role="columnheader">pm-AMM</span>
+            <span className="matrix-num" role="columnheader">Net</span>
+          </div>
+          {sim.scenarios.map((s) => (
+            <div className="matrix-row" role="row" key={s.label}>
+              <span className="matrix-label" role="cell" title={s.label}>
+                {s.label}
+              </span>
+              <span className={`matrix-num c-perp ${pnlClass(s.perpPnl)}`} role="cell">
+                {formatSignedUsd(s.perpPnl)}
+              </span>
+              <span className={`matrix-num c-pm ${pnlClass(s.pmPnl)}`} role="cell">
+                {formatSignedUsd(s.pmPnl)}
+              </span>
+              <span className={`matrix-num c-net ${pnlClass(s.netPnl)}`} role="cell">
+                {formatSignedUsd(s.netPnl)}
+              </span>
+            </div>
+          ))}
         </div>
+        <p className="fine" style={{ marginTop: 8 }}>
+          Estimates assume the event resolves in the direction of the underlying move and no pm-AMM slippage.
+        </p>
 
-        {error && <div className="mt-4 rounded-[18px] bg-rose-400/10 p-3.5 text-[13px] font-medium text-[#fecdd3]">{error}</div>}
+        {error && <div className="notice loss">{error}</div>}
 
-        <div className="flex gap-3 pt-5">
-          <button onClick={onClose} className="ps-pill ps-pill-frost flex-1 h-12 text-sm">
+        <div className="modal-actions">
+          <Button tone="ghost" onClick={onClose}>
             Edit size
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={submitting || !executable}
-            className="ps-pill ps-btn-mint flex-1 h-12 text-sm"
-          >
-            <CheckCircle2 className="w-4 h-4" />
+          </Button>
+          <Button tone="accent" onClick={onConfirm} disabled={submitting || !executable}>
             {submitting ? 'Signing on Solana…' : 'Confirm & sign'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

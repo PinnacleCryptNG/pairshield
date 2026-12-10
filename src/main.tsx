@@ -6,7 +6,7 @@ import { SolflareWalletAdapter, PhantomWalletAdapter } from '@solana/wallet-adap
 import App from './App';
 import './index.css';
 
-const Root = () => {
+export function Root() {
   const endpoint = import.meta.env.VITE_RPC_URL || 'https://api.devnet.solana.com';
   const wallets = useMemo(
     () => [new PhantomWalletAdapter(), new SolflareWalletAdapter()],
