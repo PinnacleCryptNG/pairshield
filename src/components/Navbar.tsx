@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FC } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import { Droplets, ListOrdered } from 'lucide-react';
@@ -12,7 +13,7 @@ interface Props {
   onOpenPositions: () => void;
 }
 
-const icon = { size: 18, strokeWidth: 1.5 } as const;
+const icon = { size: 18, strokeWidth: 1.6 } as const;
 
 export const Navbar: FC<Props> = ({ positionCount, onOpenPositions }) => {
   const { connection } = useConnection();
@@ -37,14 +38,7 @@ export const Navbar: FC<Props> = ({ positionCount, onOpenPositions }) => {
     }
   };
 
-  const noteText = note ?? (publicKey ? 'Ready on devnet.' : 'Connect a wallet first.');
-
-  const faucet = (
-    <Button tone="ghost" onClick={handleFaucet} disabled={busy}>
-      <Droplets {...icon} />
-      {busy ? 'Requesting…' : 'Get Devnet SOL'}
-    </Button>
-  );
+  const noteText = note ?? (publicKey ? 'Ready on devnet.' : 'Connect a wallet to sign.');
 
   return (
     <header className="app-header">
@@ -55,12 +49,29 @@ export const Navbar: FC<Props> = ({ positionCount, onOpenPositions }) => {
         </div>
 
         <div className="app-header-actions">
-          <div className="faucet-wrap">{faucet}</div>
+          <div className="faucet-wrap">
+            <Button tone="ghost" onClick={handleFaucet} disabled={busy} aria-label="Get devnet SOL">
+              <Droplets {...icon} className={busy ? 'spin' : undefined} />
+              <span className="lbl">{busy ? 'Requesting…' : 'Get devnet SOL'}</span>
+            </Button>
+          </div>
 
           <Button tone="ghost" onClick={onOpenPositions} aria-label={`Positions, ${positionCount} saved`}>
             <ListOrdered {...icon} />
             <span className="hide-sm">Positions</span>
-            {positionCount > 0 && <span className="num">{positionCount}</span>}
+            <AnimatePresence initial={false}>
+              {positionCount > 0 && (
+                <motion.span
+                  key={positionCount}
+                  className="count-badge num"
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 600, damping: 18 }}
+                >
+                  {positionCount}
+                </motion.span>
+              )}
+            </AnimatePresence>
           </Button>
 
           <div className="ps-wallet">
@@ -68,14 +79,25 @@ export const Navbar: FC<Props> = ({ positionCount, onOpenPositions }) => {
           </div>
         </div>
       </div>
-      <div className="header-faucet">{faucet}</div>
       <div className="context-bar">
         <span className="status-live">
           <span className="status-dot" />
           Devnet
         </span>
-        <span>PREDICT pm-AMM × Phoenix Perps</span>
-        <span className="context-note">{noteText}</span>
+        <span>PREDICT pm-AMM × Phoenix perps</span>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={noteText}
+            className="context-note"
+            role="status"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2 }}
+          >
+            {noteText}
+          </motion.span>
+        </AnimatePresence>
       </div>
     </header>
   );

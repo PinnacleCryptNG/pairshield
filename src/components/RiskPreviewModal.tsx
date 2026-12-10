@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { FC } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, X } from 'lucide-react';
 import type { StrategySimulation } from '../lib/riskEngine';
 import { PHOENIX_ROUTE } from '../lib/phoenix';
@@ -21,7 +22,29 @@ interface Props {
   error: string | null;
 }
 
-const icon = { size: 18, strokeWidth: 1.5 } as const;
+const icon = { size: 18, strokeWidth: 1.6 } as const;
+const EASE = [0.22, 1, 0.36, 1] as const;
+
+function Bar({ value, max, label, delay, reduce }: { value: number; max: number; label: string; delay: number; reduce: boolean | null }) {
+  const frac = Math.min(1, Math.abs(value) / (max || 1));
+  return (
+    <div className="sbar">
+      <div className="sbar-row">
+        <span>{label}</span>
+        <span className={pnlClass(value)}>{formatSignedUsd(value)}</span>
+      </div>
+      <div className="sbar-track">
+        <motion.span
+          className={`sbar-fill ${value >= 0 ? 'pos' : 'neg'}`}
+          style={{ width: `${frac * 50}%` }}
+          initial={reduce ? false : { scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: 0.6, delay, ease: EASE }}
+        />
+      </div>
+    </div>
+  );
+}
 
 export const RiskPreviewModal: FC<Props> = ({
   open,
@@ -38,6 +61,7 @@ export const RiskPreviewModal: FC<Props> = ({
   error,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     if (!open) return;
@@ -82,105 +106,130 @@ export const RiskPreviewModal: FC<Props> = ({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  const max = Math.max(1, ...sim.scenarios.flatMap((s) => [Math.abs(s.perpPnl), Math.abs(s.pmPnl)]));
+  const base = perpSymbol.replace('-PERP', '');
 
   return (
-    <div className="scrim" onMouseDown={onClose}>
-      <div
-        ref={panelRef}
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="risk-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="modal-head">
-          <h2 id="risk-title">Pre-sign risk guard</h2>
-          <Button tone="ghost" className="btn-icon" onClick={onClose} aria-label="Close">
-            <X {...icon} />
-          </Button>
-        </div>
-
-        <dl className="defs">
-          <div>
-            <dt>1. pm-AMM leg</dt>
-            <dd className="num">Mint YES + NO for {formatUsd(sim.pmAllocationUsdc)} USDG</dd>
-          </div>
-          <div>
-            <dt>Your thesis</dt>
-            <dd className="num">
-              {userStance} · {(sim.pmSideProbability * 100).toFixed(0)}¢ implied
-            </dd>
-          </div>
-          <div>
-            <dt>2. Phoenix perp leg</dt>
-            <dd className="num">
-              {perpDirection} {perpSymbol} · {leverage}x · {formatUsd(sim.perpMarginUsdc)} margin
-            </dd>
-          </div>
-          <div>
-            <dt>Est. liquidation price</dt>
-            <dd className="num">
-              {formatUsd(sim.liquidationPrice)}{' '}
-              <span className="loss">({formatPct(-sim.distanceToLiqPct)})</span>
-            </dd>
-          </div>
-        </dl>
-        <p className="fine" style={{ marginTop: 10 }}>
-          Route: {PHOENIX_ROUTE.router}. {PHOENIX_ROUTE.note}
-        </p>
-
-        {sim.safetyWarning && (
-          <div className="notice notice-row">
-            <AlertTriangle {...icon} className="shrink-0" />
-            <span>{sim.safetyWarning}</span>
-          </div>
-        )}
-
-        {!executable && (
-          <p className="notice">This is a demo market. Only live pm-AMM markets on devnet can be executed.</p>
-        )}
-
-        <h3 className="matrix-title">Outcome payoff matrix · {eventTitle}</h3>
-        <div role="table" aria-label={`Outcome payoff matrix, ${eventTitle}`}>
-          <div className="matrix-row matrix-head" role="row">
-            <span role="columnheader">Scenario</span>
-            <span className="matrix-num" role="columnheader">Perp</span>
-            <span className="matrix-num" role="columnheader">pm-AMM</span>
-            <span className="matrix-num" role="columnheader">Net</span>
-          </div>
-          {sim.scenarios.map((s) => (
-            <div className="matrix-row" role="row" key={s.label}>
-              <span className="matrix-label" role="cell" title={s.label}>
-                {s.label}
-              </span>
-              <span className={`matrix-num c-perp ${pnlClass(s.perpPnl)}`} role="cell">
-                {formatSignedUsd(s.perpPnl)}
-              </span>
-              <span className={`matrix-num c-pm ${pnlClass(s.pmPnl)}`} role="cell">
-                {formatSignedUsd(s.pmPnl)}
-              </span>
-              <span className={`matrix-num c-net ${pnlClass(s.netPnl)}`} role="cell">
-                {formatSignedUsd(s.netPnl)}
-              </span>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="scrim"
+          onMouseDown={onClose}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduce ? 0 : 0.2 }}
+        >
+          <motion.div
+            ref={panelRef}
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="risk-title"
+            onMouseDown={(event) => event.stopPropagation()}
+            initial={reduce ? false : { opacity: 0, y: 40, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.98 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+          >
+            <div className="modal-head">
+              <div>
+                <h2 id="risk-title">Pre-sign risk guard</h2>
+                <p className="fine">Both legs, every outcome, before your wallet opens.</p>
+              </div>
+              <Button tone="ghost" className="btn-icon" onClick={onClose} aria-label="Close">
+                <X {...icon} />
+              </Button>
             </div>
-          ))}
-        </div>
-        <p className="fine" style={{ marginTop: 8 }}>
-          Estimates assume the event resolves in the direction of the underlying move and no pm-AMM slippage.
-        </p>
 
-        {error && <div className="notice loss">{error}</div>}
+            <div className="legs-pair">
+              <div data-leg="iris">
+                <span className="k">pm-AMM leg</span>
+                <span className="v num">Mint YES + NO for {formatUsd(sim.pmAllocationUsdc)} USDG</span>
+                <span className="s num">
+                  Thesis {userStance} at {(sim.pmSideProbability * 100).toFixed(0)}¢ implied
+                </span>
+              </div>
+              <div data-leg="ember">
+                <span className="k">Phoenix perp leg</span>
+                <span className="v num">
+                  {perpDirection} {base} {leverage}x
+                </span>
+                <span className="s num">{formatUsd(sim.perpMarginUsdc)} margin</span>
+              </div>
+            </div>
 
-        <div className="modal-actions">
-          <Button tone="ghost" onClick={onClose}>
-            Edit size
-          </Button>
-          <Button tone="accent" onClick={onConfirm} disabled={submitting || !executable}>
-            {submitting ? 'Signing on Solana…' : 'Confirm & sign'}
-          </Button>
-        </div>
-      </div>
-    </div>
+            <div className="liq-row">
+              <span className="label">Estimated liquidation price</span>
+              <strong className="num">
+                {formatUsd(sim.liquidationPrice)} <span className="loss">({formatPct(-sim.distanceToLiqPct)})</span>
+              </strong>
+            </div>
+            <p className="fine" style={{ marginTop: 10 }}>
+              Route: {PHOENIX_ROUTE.router}. {PHOENIX_ROUTE.note}
+            </p>
+
+            {sim.safetyWarning && (
+              <div className="notice notice-row">
+                <AlertTriangle {...icon} />
+                <span>{sim.safetyWarning}</span>
+              </div>
+            )}
+
+            {!executable && (
+              <p className="notice">This is a demo market. Only live pm-AMM markets on devnet can be executed.</p>
+            )}
+
+            <h3 className="matrix-title">Outcome payoff, {eventTitle}</h3>
+            <div role="list" aria-label={`Outcome payoff matrix, ${eventTitle}`}>
+              {sim.scenarios.map((s, i) => (
+                <motion.div
+                  role="listitem"
+                  className="scenario"
+                  key={s.label}
+                  initial={reduce ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: 0.12 + i * 0.08, ease: EASE }}
+                >
+                  <div className="scenario-top">
+                    <span>{s.label}</span>
+                    <strong className={pnlClass(s.netPnl)}>Net {formatSignedUsd(s.netPnl)}</strong>
+                  </div>
+                  <div className="scenario-bars">
+                    <Bar value={s.perpPnl} max={max} label="Perp" delay={0.2 + i * 0.08} reduce={reduce} />
+                    <Bar value={s.pmPnl} max={max} label="pm-AMM" delay={0.26 + i * 0.08} reduce={reduce} />
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+            <p className="fine" style={{ marginTop: 8 }}>
+              Estimates assume the event resolves in the direction of the underlying move and no pm-AMM slippage.
+            </p>
+
+            <AnimatePresence>
+              {error && (
+                <motion.div
+                  className="notice loss"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                >
+                  {error}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <div className="modal-actions">
+              <Button tone="ghost" onClick={onClose}>
+                Edit size
+              </Button>
+              <Button tone="accent" onClick={onConfirm} disabled={submitting || !executable}>
+                {submitting ? 'Signing on Solana…' : 'Confirm & sign'}
+              </Button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
