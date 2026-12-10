@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
+import { formatUsd } from '../lib/format';
 
 interface TractionEdgeBarProps {
   onSelectPreset?: (amountUsd: number) => void;
@@ -8,12 +9,12 @@ interface TractionEdgeBarProps {
   perpNotional?: number;
 }
 
-export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
+export function TractionEdgeBar({
   onSelectPreset,
   selectedAmount = 25,
   impliedProb = 0.62,
   perpNotional = 250,
-}) => {
+}: TractionEdgeBarProps) {
   const { connection } = useConnection();
   const { publicKey } = useWallet();
 
@@ -35,28 +36,37 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
           }
         }
       }
-    } catch {}
+    } catch {
+      /* local history is optional */
+    }
     setVerifiedHedges(localCount);
 
     try {
       const slot = await connection.getSlot('confirmed');
       setLiveSlot(slot);
-    } catch {}
+    } catch {
+      /* slot is a status line, not a blocker */
+    }
 
     if (publicKey) {
       try {
         const sigs = await connection.getSignaturesForAddress(publicKey, { limit: 50 });
         setWalletTxs(sigs.filter((s) => !s.err).length);
-      } catch {}
+      } catch {
+        /* wallet tx count is optional */
+      }
     } else {
       setWalletTxs(null);
     }
   }, [connection, publicKey]);
 
   useEffect(() => {
-    syncRealStats();
-    const interval = setInterval(syncRealStats, 15000);
-    return () => clearInterval(interval);
+    const kickoff = window.setTimeout(syncRealStats, 0);
+    const interval = window.setInterval(syncRealStats, 15000);
+    return () => {
+      window.clearTimeout(kickoff);
+      window.clearInterval(interval);
+    };
   }, [syncRealStats]);
 
   const hedgeSpend = Math.max(1, Number(selectedAmount) || 25);
@@ -66,75 +76,58 @@ export const TractionEdgeBar: React.FC<TractionEdgeBarProps> = ({
   const coveragePct = Math.min(100, +((tokensMinted / Math.max(1, perpNotional)) * 100).toFixed(0));
 
   return (
-    <div
-      style={{
-        width: '100%',
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '8px',
-        padding: '6px 24px',
-        background: 'rgba(10, 15, 28, 0.78)',
-        borderBottom: '1px solid rgba(51, 65, 85, 0.55)',
-        fontSize: '11.5px',
-        color: '#94a3b8',
-        boxSizing: 'border-box',
-      }}
-    >
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '14px' }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#34d399', fontWeight: 600 }}>
-          <span
-            style={{
-              width: '6px',
-              height: '6px',
-              borderRadius: '50%',
-              background: '#34d399',
-              display: 'inline-block',
-            }}
-          />
-          RPC Live {liveSlot ? `#${liveSlot.toLocaleString()}` : ''}
-        </span>
-        <span>
-          pm-AMM: <strong style={{ color: '#e2e8f0', fontFamily: 'monospace' }}>EvWE…5yV</strong>
-        </span>
-        <span>
-          Verified Hedges: <strong style={{ color: '#f8fafc' }}>{verifiedHedges}</strong>
-        </span>
-        {walletTxs !== null && (
-          <span>
-            Wallet Devnet Txs: <strong style={{ color: '#38bdf8' }}>{walletTxs}</strong>
+    <div className="status-strip" role="status">
+      <div className="status-track">
+        <div className="rail-item">
+          <span className="rail-k">Network</span>
+          <span className="rail-v status-live">
+            <span className="status-dot" />
+            Devnet
           </span>
-        )}
-        <span>
-          Est. Offset: <strong style={{ color: '#34d399' }}>+${netOffset} USDG ({coveragePct}% shield)</strong>
-        </span>
-      </div>
-
-      {onSelectPreset && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ fontSize: '11px', color: '#64748b' }}>Quick Size:</span>
-          {[10, 25, 50].map((amt) => (
-            <button
-              key={amt}
-              type="button"
-              onClick={() => onSelectPreset(amt)}
-              style={{
-                padding: '2px 8px',
-                borderRadius: '5px',
-                border: hedgeSpend === amt ? '1px solid #10b981' : '1px solid rgba(148, 163, 184, 0.25)',
-                background: hedgeSpend === amt ? 'rgba(16, 185, 129, 0.18)' : 'rgba(15, 23, 42, 0.7)',
-                color: hedgeSpend === amt ? '#34d399' : '#cbd5e1',
-                fontWeight: 600,
-                fontSize: '11px',
-                cursor: 'pointer',
-              }}
-            >
-              ${amt}
-            </button>
-          ))}
         </div>
-      )}
+        <div className="rail-item">
+          <span className="rail-k">RPC slot</span>
+          <span className="rail-v num">{liveSlot ? `#${liveSlot.toLocaleString()}` : '—'}</span>
+        </div>
+        <div className="rail-item">
+          <span className="rail-k">pm-AMM</span>
+          <span className="rail-v num">EvWE…5yV</span>
+        </div>
+        <div className="rail-item">
+          <span className="rail-k">Verified hedges</span>
+          <span className="rail-v num">{verifiedHedges}</span>
+        </div>
+        {walletTxs !== null && (
+          <div className="rail-item">
+            <span className="rail-k">Wallet devnet txs</span>
+            <span className="rail-v num">{walletTxs}</span>
+          </div>
+        )}
+        <div className="rail-item">
+          <span className="rail-k">Est. offset</span>
+          <span className="rail-v num gain">
+            +{formatUsd(netOffset)} USDG · {coveragePct}% shield
+          </span>
+        </div>
+        {onSelectPreset && (
+          <div className="rail-item">
+            <span className="rail-k">Quick size</span>
+            <span className="rail-actions">
+              {[10, 25, 50].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  className="btn"
+                  data-tone={hedgeSpend === amt ? 'accent' : 'ghost'}
+                  onClick={() => onSelectPreset(amt)}
+                >
+                  ${amt}
+                </button>
+              ))}
+            </span>
+          </div>
+        )}
+      </div>
     </div>
   );
-};
+}

@@ -1,20 +1,14 @@
-import { TractionEdgeBar } from './components/TractionEdgeBar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
-import {
-  Activity,
-  ArrowUpRight,
-  CircleAlert,
-  ExternalLink,
-  Layers,
-  RefreshCw,
-  ShieldAlert,
-} from 'lucide-react';
+import { Activity, CircleAlert, ExternalLink, RefreshCw } from 'lucide-react';
 import { Navbar } from './components/Navbar';
+import { Landing } from './components/Landing';
+import { Button, TextLink } from './components/Button';
 import { RiskPreviewModal } from './components/RiskPreviewModal';
 import { PayoffChart } from './components/PayoffChart';
 import { PositionsDrawer } from './components/PositionsDrawer';
+import { formatCents, formatPct, formatUsd } from './lib/format';
 import {
   PERP_SYMBOLS,
   PHOENIX_ROUTE,
@@ -84,11 +78,11 @@ function toUiMarket(m: PmMarket): UiMarket {
   };
 }
 
-const fmtUsd = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+/** Fills the range track up to the current value. One accent for every slider. */
+const rangeStyle = (value: number, min: number, max: number) =>
+  ({ '--p': `${((value - min) / (max - min || 1)) * 100}%` }) as CSSProperties;
 
-/** Drives the range track fill and accent color via CSS variables. */
-const rangeStyle = (value: number, min: number, max: number, color: string) =>
-  ({ '--p': `${((value - min) / (max - min)) * 100}%`, '--c': color }) as CSSProperties;
+const icon = { size: 18, strokeWidth: 1.5 } as const;
 
 function friendlyError(err: unknown): string {
   const anyErr = err as { message?: string; error?: { message?: string }; logs?: string[] };
@@ -98,8 +92,14 @@ function friendlyError(err: unknown): string {
   return msg.length > 400 ? `${msg.slice(0, 400)}…` : msg;
 }
 
-interface MarketColumnProps {
-  title: string;
+function collateralLabel(m: UiMarket): string {
+  if (!m.onchainMarket) return 'Demo';
+  if (m.onchainMarket.collateralMint === USDG_MINT.toBase58()) return 'USDG';
+  const mint = m.onchainMarket.collateralMint;
+  return `${mint.slice(0, 4)}…${mint.slice(-4)}`;
+}
+
+interface MarketListProps {
   markets: UiMarket[];
   selectedKey: string;
   onSelect: (key: string) => void;
@@ -107,73 +107,52 @@ interface MarketColumnProps {
   emptyText: string;
 }
 
-/** One column of the market picker. Scrolls on its own, so the page never has to scroll for it. */
-function MarketColumn({ title, markets, selectedKey, onSelect, loading, emptyText }: MarketColumnProps) {
+/** One scrolling list. Open and closed are tabs, so a phone never fits two card columns. */
+function MarketList({ markets, selectedKey, onSelect, loading, emptyText }: MarketListProps) {
   return (
-    <div className="min-w-0 flex flex-col gap-2">
-<div className="flex items-center justify-between px-1">
-        <span className="text-[12px] font-semibold text-[#cbd5e1]">{title}</span>
-        <span className="text-[11px] num text-[#94a3b8]">{markets.length}</span>
-      </div>
-      <div className="space-y-2.5 max-h-[52vh] overflow-y-auto pr-1">
-        {markets.map((m) => {
-          const active = m.key === selectedKey;
-          return (
-            <button
-              key={m.key}
-              onClick={() => onSelect(m.key)}
-              className={`ps-market w-full text-left p-3 ${
-                active ? 'ps-mesh ps-ring-mint !bg-[#1c222b]' : ''
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span
-                  className={`ps-tag shrink-0 ${
-                    m.onchainMarket?.collateralMint === USDG_MINT.toBase58() ? 'ps-tag-emerald' : 'ps-tag-amber'
-                  }`}
-                  title={m.onchainMarket?.collateralMint ?? 'Demo market'}
-                >
-                  {!m.onchainMarket
-                    ? 'Demo'
-                    : m.onchainMarket.collateralMint === USDG_MINT.toBase58()
-                      ? 'USDG'
-                      : `${m.onchainMarket.collateralMint.slice(0, 4)}…${m.onchainMarket.collateralMint.slice(-4)}`}
-                </span>
-              </div>
-              <p className="text-[13px] font-semibold text-[#f1f5f9] leading-snug mb-2 line-clamp-3">
-                {m.title}
-              </p>
-              <div className="flex items-center justify-between text-[11px] num font-semibold">
-                <span className="text-[#34d399]">YES {(m.impliedYes * 100).toFixed(0)}¢</span>
-                <span className="text-[#fb7185]">NO {((1 - m.impliedYes) * 100).toFixed(0)}¢</span>
-              </div>
-              <div className="ps-capsule mt-2">
-                <div className="ps-capsule-fill" style={{ width: `${m.impliedYes * 100}%` }} />
-              </div>
-            </button>
-          );
-        })}
-
-        {loading && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex items-center justify-center gap-2 py-3 text-[12px] text-[#94a3b8]"
+    <div className="market-list">
+      {markets.map((m) => {
+        const active = m.key === selectedKey;
+        return (
+          <button
+            key={m.key}
+            type="button"
+            aria-pressed={active}
+            title={m.title}
+            onClick={() => onSelect(m.key)}
+            className="market-row"
           >
-            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            Loading more markets…
-          </div>
-        )}
-        {!loading && markets.length === 0 && (
-          <p className="text-[12px] text-[#94a3b8] px-1 py-3">{emptyText}</p>
-        )}
-      </div>
+            <span className="chip" title={m.onchainMarket?.collateralMint ?? 'Demo market'}>
+              <span>{collateralLabel(m)}</span>
+            </span>
+            <span className="market-row-copy">
+              <span className="market-row-title">{m.title}</span>
+              <span className="prob" aria-hidden="true">
+                <span style={{ width: `${m.impliedYes * 100}%` }} />
+              </span>
+            </span>
+            <span className="market-quotes num">
+              <span>YES {formatCents(m.impliedYes)}</span>
+              <span>NO {formatCents(1 - m.impliedYes)}</span>
+            </span>
+          </button>
+        );
+      })}
+
+      {loading && (
+        <div role="status" aria-live="polite" className="list-note">
+          <RefreshCw {...icon} className="spin" />
+          Loading more markets…
+        </div>
+      )}
+      {!loading && markets.length === 0 && <p className="list-note">{emptyText}</p>}
     </div>
   );
 }
 
 export default function App() {
   const [entered, setEntered] = useState(false);
+  const [marketPane, setMarketPane] = useState<'open' | 'closed'>('open');
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
   const { positions, add, clear } = usePositions();
@@ -197,6 +176,8 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string; sig?: string } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const closePreview = useCallback(() => setPreviewOpen(false), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const [usdgBalance, setUsdgBalance] = useState<number | null>(null);
 
   const uiMarkets: UiMarket[] = useMemo(() => {
@@ -290,6 +271,8 @@ export default function App() {
 
   useEffect(() => {
     if (!publicKey) {
+      // Drop the previous wallet's balance immediately. The read itself stays in the promise below.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setUsdgBalance(null);
       return;
     }
@@ -303,16 +286,20 @@ export default function App() {
   }, [connection, publicKey, status]);
 
   useEffect(() => {
+    // Re-apply a market's perp hint only when the user switches market, not on every refresh.
+    /* eslint-disable react-hooks/set-state-in-effect */
     setPerpSymbol(selected.perpHint);
     setPerpDirection(selected.perpDirectionHint);
     setStatus(null);
-    // Re-apply a market's perp hint only when the user switches market, not on every refresh.
+    /* eslint-enable react-hooks/set-state-in-effect */
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected.key]);
 
   const quote = quotes[perpSymbol];
   const maxLev = quote.maxLeverage;
   useEffect(() => {
+    // A newly selected perp can have a lower max than the leverage already chosen.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (leverage > maxLev) setLeverage(maxLev);
   }, [maxLev, leverage]);
 
@@ -361,7 +348,7 @@ export default function App() {
 
     setSubmitting(true);
     setStatus(null);
-    let sig: string | null = null;
+    let sig: string;
     try {
       const balance = await getUsdgBalance(connection, publicKey);
       const solLamports = await connection.getBalance(publicKey);
@@ -453,418 +440,297 @@ export default function App() {
   };
 
   if (!entered) {
-    return (
-      <div className="min-h-screen flex flex-col bg-[#0a0c10] text-[#f1f5f9] overflow-hidden relative font-sans selection:bg-emerald-500/30 selection:text-emerald-300">
-        {/* Animated background grid & mesh */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#161b22_1px,transparent_1px),linear-gradient(to_bottom,#161b22_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_40%,#000_70%,transparent_100%)] opacity-35 pointer-events-none ps-grid-anim" />
-        <div className="absolute top-[-20%] left-[20%] w-[600px] h-[600px] bg-emerald-400/25 rounded-full blur-[130px] pointer-events-none ps-orb-a" />
-        <div className="absolute top-[30%] right-[10%] w-[500px] h-[500px] bg-indigo-400/25 rounded-full blur-[130px] pointer-events-none ps-orb-b" />
-
-        {/* Navbar */}
-        <header className="relative z-10 max-w-7xl mx-auto w-full px-6 py-5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[14px] bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.15)]">
-              <span className="font-bold text-lg">🛡️</span>
-            </div>
-            <div>
-              <div className="font-bold text-lg tracking-[-0.01em] text-white flex items-center gap-2">
-                PairShield
-                <span className="text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-full font-semibold">DEVNET</span>
-              </div>
-      <TractionEdgeBar />
-              <div className="text-[11px] text-[#8b95a5]">PREDICT pm-AMM × Phoenix Flight</div>
-            </div>
-          </div>
-          <div className="flex items-center gap-4 text-sm font-semibold text-[#8b95a5]">
-            <span className="hidden md:inline hover:text-white cursor-pointer transition">Risk Engine</span>
-            <span className="hidden md:inline hover:text-white cursor-pointer transition">Markets</span>
-            <span className="hidden md:inline hover:text-white cursor-pointer transition">Docs</span>
-            <button onClick={() => setEntered(true)} className="ps-pill ps-pill-frost h-10 px-5 text-sm text-white border border-white/5 hover:border-white/10">
-              Enter App
-            </button>
-          </div>
-        </header>
-
-{/* Hero Content */}
-        <div className="flex-1 max-w-5xl mx-auto w-full px-6 flex flex-col items-center justify-center text-center relative z-10 py-12 md:py-20">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#13161c] border border-white/5 text-xs font-semibold text-[#cbd5e1] mb-6 shadow-lg animate-bounce">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            SOLANA DEVNET · PREDICT pm-AMM × PHOENIX FLIGHT
-          </div>
-
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-extrabold tracking-[-0.03em] leading-[1.08] text-white max-w-4xl">
-            PAIRED PROTECTION FOR <br />
-            <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-indigo-400 bg-clip-text text-transparent drop-shadow-[0_0_30px_rgba(52,211,153,0.2)]">
-              EVENT MARKETS
-            </span>
-          </h1>
-
-          <p className="mt-6 text-base md:text-lg text-[#94a3b8] max-w-2xl font-medium leading-relaxed">
-            Hedge prediction markets with Phoenix perpetuals in one unified interface.
-          </p>
-          <p className="mt-2 text-sm text-[#5c687a] max-w-xl">
-            One view. Two instruments. Zero blind signing. Mint binary outcomes on pm-AMM and atomically pair your thesis with Phoenix perps in a single Solana transaction.
-          </p>
-
-          <div className="mt-10 flex flex-col items-center gap-3">
-            <button
-              onClick={() => setEntered(true)}
-              className="ps-pill ps-btn-mint h-14 px-10 text-base font-bold shadow-[0_0_40px_rgba(52,211,153,0.35)] hover:scale-[1.03] transition-all duration-200 cursor-pointer"
-            >
-              TRY PAIRSHIELD NOW <ArrowUpRight className="w-5 h-5 ml-1" />
-            </button>
-            <span className="text-xs text-[#8b95a5] font-semibold num">Get Started • Live on Devnet • USDG Collateral</span>
-          </div>
-
-          {/* Miniature interactive preview graphic */}
-          <div className="mt-14 w-full max-w-3xl ps-bento p-6 border border-white/5 backdrop-blur-md relative group hover:border-emerald-500/20 transition duration-300">
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-[11px] font-bold text-emerald-400 tracking-wider uppercase">Live Risk Curve Simulation</span>
-              <span className="text-[11px] text-[#8b95a5] num">Adverse Move Hedge Buffer: +$420.00</span>
-            </div>
-            <div className="h-28 flex items-end gap-1 opacity-80 group-hover:opacity-100 transition">
-              {Array.from({ length: 40 }).map((_, i) => {
-                const h = Math.sin(i * 0.1) * 35 + 50 + (i > 20 ? (i - 20) * 1.5 : 0);
-                return (
-                  <div
-                    key={i}
-                    style={{ height: `${h}%`, animationDelay: `${(i % 10) * 0.15}s` }}
-                    className={`flex-1 rounded-t-[2px] ps-bar-anim ${
-                      i % 2 === 0 ? "bg-emerald-400/40" : "bg-indigo-400/20"
-                    }`}
-                  />
-                );
-              })}
-            </div>
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0c10] via-transparent to-transparent pointer-events-none" />
-          </div>
-        </div>
-
-        {/* Footer Metrics */}
-        <footer className="relative z-10 border-t border-[#161b22] bg-[#0c0f15]/80 py-6">
-          <div className="max-w-6xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-6 text-center text-sm font-semibold">
-            <div>
-              <div className="text-white text-lg font-bold num">310+</div>
-              <div className="text-[#8b95a5] text-xs">Active Devnet Markets</div>
-            </div>
-            <div>
-              <div className="text-white text-lg font-bold">Atomic 1-Tx</div>
-              <div className="text-[#8b95a5] text-xs">pm-AMM Mint + Perp Intent</div>
-            </div>
-            <div>
-              <div className="text-white text-lg font-bold">Pre-Sign</div>
-              <div className="text-[#8b95a5] text-xs">Net PnL Risk Simulator</div>
-            </div>
-            <div>
-              <div className="text-white text-lg font-bold num">$0</div>
-              <div className="text-[#8b95a5] text-xs">Devnet Cost to Test</div>
-            </div>
-          </div>
-        </footer>
-      </div>
-    );
+    return <Landing onEnter={() => setEntered(true)} />;
   }
 
+  const visibleMarkets = marketPane === 'open' ? openMarkets : closedMarkets;
+  const marketStatus = marketsError
+    ? 'Devnet unreachable'
+    : marketsLoading
+      ? 'Scanning devnet…'
+      : `${liveMarkets?.length ?? 0} live pm-AMM`;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0a0c10] text-[#f1f5f9]">
+    <div className="min-h-screen">
       <Navbar positionCount={positions.length} onOpenPositions={() => setDrawerOpen(true)} />
 
-      <main className="max-w-7xl mx-auto w-full px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* Left: event markets + perp selector */}
-        <section className="lg:col-span-5 space-y-5">
-          <div className="ps-bento p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold text-[#cbd5e1]">1 · Event market <button type="button" onClick={handleCreateUsdgMarket} disabled={creatingPool || !publicKey} style={{ marginLeft: '8px', padding: '2px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 700, background: 'rgba(16,185,129,0.2)', color: '#34d399', border: '1px solid rgba(52,211,153,0.4)', cursor: 'pointer' }}>{creatingPool ? 'Creating…' : '+ USDG Pool'}</button></h2>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`ps-tag ${
-                    marketsError ? 'ps-tag-amber' : marketsLoading ? 'ps-tag-muted' : 'ps-tag-emerald'
-                  }`}
-                >
-                  <Activity className="w-3 h-3" />
-                  {marketsLoading
-                    ? 'Scanning devnet…'
-                    : marketsError
-                      ? 'Devnet unreachable'
-                      : `${liveMarkets?.length ?? 0} live pm-AMM`}
-                </span>
-                <button onClick={loadMarkets} className="ps-icon-btn" aria-label="Refresh markets">
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
-              </div>
+      <main className="workspace">
+        <section className="col-side">
+          <div className="section-head">
+            <h2>Event markets</h2>
+            <div className="section-actions">
+              <Button
+                tone="ghost"
+                onClick={handleCreateUsdgMarket}
+                disabled={creatingPool || !publicKey}
+              >
+                {creatingPool ? 'Creating…' : '+ USDG Pool'}
+              </Button>
+              <span className={`chip ${marketsError ? 'loss' : ''}`}>
+                <Activity {...icon} />
+                <span>{marketStatus}</span>
+              </span>
+              <Button tone="ghost" className="btn-icon" onClick={loadMarkets} aria-label="Refresh markets">
+                <RefreshCw {...icon} className={marketsLoading ? 'spin' : undefined} />
+              </Button>
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <MarketColumn
-                title="Open"
-                markets={openMarkets}
-                selectedKey={selected.key}
-                onSelect={setSelectedKey}
-                loading={marketsLoading}
-                emptyText="No open markets yet."
-              />
-              <MarketColumn
-                title="Closed"
-                markets={closedMarkets}
-                selectedKey={selected.key}
-                onSelect={setSelectedKey}
-                loading={marketsLoading}
-                emptyText="No closed markets."
-              />
-            </div>
-
-            {marketsError && (
-              <p className="text-[12px] text-[#fbbf24] flex gap-2 items-start">
-                <CircleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                Could not read devnet ({marketsError}). Showing demo markets only.
-              </p>
-            )}
           </div>
 
-          <div className="ps-bento p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold text-[#cbd5e1]">Phoenix perp</h2>
-              <span className={`ps-tag ${quote.source === 'live' ? 'ps-tag-emerald' : 'ps-tag-muted'}`}>
-                {quote.source === 'live' ? 'Live Phoenix' : 'Fallback price'}
-              </span>
+          <div className="tabs" role="tablist" aria-label="Market status">
+            <button
+              type="button"
+              role="tab"
+              className="tab"
+              aria-selected={marketPane === 'open'}
+              onClick={() => setMarketPane('open')}
+            >
+              Open <span className="num">{openMarkets.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="tab"
+              aria-selected={marketPane === 'closed'}
+              onClick={() => setMarketPane('closed')}
+            >
+              Closed <span className="num">{closedMarkets.length}</span>
+            </button>
+          </div>
+
+          <MarketList
+            markets={visibleMarkets}
+            selectedKey={selected.key}
+            onSelect={setSelectedKey}
+            loading={marketsLoading}
+            emptyText={marketPane === 'open' ? 'No open markets yet.' : 'No closed markets.'}
+          />
+
+          {marketsError && (
+            <p className="notice notice-row">
+              <CircleAlert {...icon} className="shrink-0" />
+              <span>Could not read devnet ({marketsError}). Showing demo markets only.</span>
+            </p>
+          )}
+
+          <div className="perp-block">
+            <div className="section-head">
+              <h2>Phoenix perp</h2>
+              <span className="chip">{quote.source === 'live' ? 'Live Phoenix' : 'Fallback price'}</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="perp-grid">
               {PERP_SYMBOLS.map((s) => {
                 const active = perpSymbol === s;
                 return (
                   <button
                     key={s}
+                    type="button"
+                    aria-pressed={active}
                     onClick={() => setPerpSymbol(s)}
-                    className={`text-left p-4 ${active ? 'ps-tile-active' : 'ps-tile hover:bg-[#1e232c]'}`}
+                    className="perp"
                   >
-                    <div className="text-[12px] font-semibold text-[#cbd5e1] num">{s}</div>
-                    <div className={`mt-1 text-[20px] font-semibold tracking-[-0.02em] num ${active ? 'text-white' : 'text-[#e2e8f0]'}`}>
-                      ${quotes[s].markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                    </div>
+                    <span className="perp-sym">{s}</span>
+                    <span className="perp-px num">{formatUsd(quotes[s].markPrice)}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[12px] font-medium text-[#8b95a5] num">
+            <div className="meta-row num">
               <span>Max leverage {quote.maxLeverage}x</span>
-              <span className="text-right">Mid {orderbookMid !== null ? `$${orderbookMid.toFixed(2)}` : 'n/a'}</span>
-              {quote.volume24hUsd !== undefined && <span>24h vol {fmtUsd(quote.volume24hUsd)}</span>}
+              <span>Mid {orderbookMid !== null ? formatUsd(orderbookMid) : 'n/a'}</span>
+              {quote.volume24hUsd !== undefined && <span>24h vol {formatUsd(quote.volume24hUsd)}</span>}
               {quote.fundingRate8h !== undefined && (
-                <span className="text-right">8h funding {(quote.fundingRate8h * 100).toFixed(4)}%</span>
+                <span>8h funding {formatPct(quote.fundingRate8h * 100, 4)}</span>
               )}
             </div>
 
-            <div className="rounded-[18px] bg-[#101318] p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-[13px] font-semibold text-[#e2e8f0]">
-                <ArrowUpRight className="w-3.5 h-3.5 text-[#a5b4fc]" /> {PHOENIX_ROUTE.venue} · {PHOENIX_ROUTE.router}
+            <div className="route-note">
+              <div className="label">
+                {PHOENIX_ROUTE.venue} · {PHOENIX_ROUTE.router}
               </div>
-              <p className="text-[12px] text-[#8b95a5]">{PHOENIX_ROUTE.note}</p>
+              <p className="fine">{PHOENIX_ROUTE.note}</p>
             </div>
           </div>
         </section>
 
-        {/* Right: trade staging and hybrid PnL */}
-        <section className="lg:col-span-7 space-y-5">
-          <div className="ps-bento p-5 md:p-7 space-y-7">
-            <div className="flex flex-wrap items-start justify-between gap-5">
-              <div className="min-w-0 space-y-2">
-                <span className="ps-tag ps-tag-emerald">One view · two instruments · zero blind signing</span>
-                <h1 className="text-[22px] md:text-[26px] font-bold tracking-[-0.02em] leading-tight text-white">
-                  {selected.title}
-                </h1>
-                <p className="text-[13px] text-[#8b95a5] leading-relaxed max-w-xl">{selected.thesis}</p>
-              </div>
-
-              <div className="ps-wash ps-mesh rounded-[22px] px-5 py-4 shrink-0 min-w-[170px]">
-                <div className="ps-label">{perpSymbol} mark</div>
-                <div className="ps-display text-white mt-1">${quote.markPrice.toFixed(2)}</div>
-              </div>
+        <section className="col-main">
+          <div className="ticket-head">
+            <div className="min-w-0">
+              <h1 className="market-title line-clamp-3" title={selected.title}>
+                {selected.title}
+              </h1>
+              <p className="lead-in measure">One view. Two instruments. Zero blind signing.</p>
             </div>
+            <div className="mark-readout">
+              <div className="label">{perpSymbol} mark</div>
+              <div className="mark-px num">{formatUsd(quote.markPrice)}</div>
+            </div>
+          </div>
+          <p className="thesis measure">{selected.thesis}</p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="ps-card p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="ps-label">pm-AMM leg · thesis side</span>
-                  <Layers className="w-3.5 h-3.5 text-[#34d399]" />
-                </div>
-                <div className="ps-track">
-                  {(['YES', 'NO'] as const).map((side) => {
-                    const cents = (side === 'YES' ? selected.impliedYes : 1 - selected.impliedYes) * 100;
-                    const active = stance === side;
-                    return (
-                      <button
-                        key={side}
-                        onClick={() => setStance(side)}
-                        className={`ps-seg ${active ? (side === 'YES' ? 'ps-seg-mint' : 'ps-seg-rose') : ''}`}
-                      >
-                        {side} {cents.toFixed(0)}¢
-                      </button>
-                    );
-                  })}
-                </div>
+          <div className="choice-grid">
+            <div>
+              <div className="choice-label">
+                <span className="label">pm-AMM leg · thesis side</span>
               </div>
-
-              <div className="ps-card p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="ps-label">Phoenix perp leg · {leverage}x</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#a5b4fc]" />
-                </div>
-                <div className="ps-track">
-                  {(['LONG', 'SHORT'] as const).map((dir) => (
+              <div className="seg">
+                {(['YES', 'NO'] as const).map((side) => {
+                  const cents = formatCents(side === 'YES' ? selected.impliedYes : 1 - selected.impliedYes);
+                  return (
                     <button
-                      key={dir}
-                      onClick={() => setPerpDirection(dir)}
-                      className={`ps-seg ${perpDirection === dir ? 'ps-seg-indigo' : ''}`}
+                      key={side}
+                      type="button"
+                      aria-pressed={stance === side}
+                      onClick={() => setStance(side)}
                     >
-                      {dir} {perpSymbol.replace('-PERP', '')}
+                      {side} {cents}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="space-y-6">
-              <div>
-                <div className="flex items-end justify-between mb-3">
-                  <div>
-                    <div className="ps-label">Total capital (USDG)</div>
-                    <div className="ps-display text-white mt-1">${totalUsdc}</div>
-                  </div>
-                </div>
-                <input
-                  type="range"
-                  min={50}
-                  max={2000}
-                  step={50}
-                  value={totalUsdc}
-                  onChange={(e) => setTotalUsdc(Number(e.target.value))}
-                  className="ps-range"
-                  style={rangeStyle(totalUsdc, 50, 2000, '#34d399')}
-                />
+            <div>
+              <div className="choice-label">
+                <span className="label">Phoenix perp leg · {leverage}x</span>
               </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="ps-label num">
-                    Split: {hedgeRatioPct}% pm-AMM / {100 - hedgeRatioPct}% perp margin
-                  </span>
-                  <span className="ps-readout text-[#34d399] num">
-                    ${simulation.pmAllocationUsdc} / ${simulation.perpMarginUsdc}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={10}
-                  max={90}
-                  step={5}
-                  value={hedgeRatioPct}
-                  onChange={(e) => setHedgeRatioPct(Number(e.target.value))}
-                  className="ps-range"
-                  style={rangeStyle(hedgeRatioPct, 10, 90, '#34d399')}
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="ps-label">Perp leverage</span>
-                  <span className="ps-readout text-[#a5b4fc] num">{leverage}x</span>
-                </div>
-                <input
-                  type="range"
-                  min={1}
-                  max={maxLev}
-                  step={1}
-                  value={leverage}
-                  onChange={(e) => setLeverage(Number(e.target.value))}
-                  className="ps-range"
-                  style={rangeStyle(leverage, 1, maxLev, '#818cf8')}
-                />
-              </div>
-            </div>
-
-            <div className="ps-recess ps-mesh p-5 md:p-6">
-              <div className="flex items-center justify-between mb-4 gap-3">
-                <h3 className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#cbd5e1]">
-                  Net PnL vs. underlying move
-                </h3>
-                <span className="ps-tag ps-tag-muted">Estimate · pre-sign</span>
-              </div>
-              <PayoffChart curve={simulation.curve} />
-            </div>
-
-            <div className="ps-card p-5 flex flex-wrap items-center justify-between gap-5">
-              <div>
-                <div className="ps-label">Phoenix liquidation price</div>
-                <div className="ps-display-sm text-[#fbbf24] mt-1 num">
-                  ${simulation.liquidationPrice.toFixed(2)}{' '}
-                  <span className="text-[14px] text-[#8b95a5] font-semibold">(−{simulation.distanceToLiqPct.toFixed(1)}%)</span>
-                </div>
-              </div>
-              <div>
-                <div className="ps-label">Max pm-AMM payout</div>
-                <div className="ps-display-sm text-[#34d399] mt-1 num">+${simulation.pmMaxPayout.toFixed(2)}</div>
-              </div>
-              <button
-                onClick={() => setPreviewOpen(true)}
-                disabled={!executable && publicKey !== null}
-                className="ps-pill ps-btn-mint h-12 px-6 text-sm"
-              >
-                <ShieldAlert className="w-4 h-4" />
-                {executable ? 'Inspect risk & sign' : 'Preview risk'}
-              </button>
-            </div>
-
-            {publicKey && (
-              <div className="flex flex-wrap gap-x-5 gap-y-2 text-[12px] font-medium text-[#8b95a5] num">
-                <span>USDG balance {usdgBalance === null ? '…' : usdgBalance.toFixed(2)}</span>
-                {!selected.onchain && <span className="ps-tag ps-tag-amber">Demo market · preview only</span>}
-                {selected.onchain && selected.resolvedOrExpired && <span className="ps-tag ps-tag-amber">This market is closed</span>}
-              </div>
-            )}
-
-            {status && (
-              <div
-                className={`rounded-[20px] p-4 text-[13px] font-medium ${
-                  status.kind === 'ok' ? 'bg-emerald-400/10 text-[#a7f3d0]' : 'bg-rose-400/10 text-[#fecdd3]'
-                }`}
-              >
-                <p className="break-words">{status.text}</p>
-                {status.sig && (
-                  <a
-                    href={explorerTxUrl(status.sig)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-2 inline-flex items-center gap-1.5 font-semibold text-[#34d399] hover:underline"
+              <div className="seg">
+                {(['LONG', 'SHORT'] as const).map((dir) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    aria-pressed={perpDirection === dir}
+                    onClick={() => setPerpDirection(dir)}
+                    title={`${dir} ${perpSymbol.replace('-PERP', '')}`}
                   >
-                    View on Solana Explorer <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
+                    {dir} {perpSymbol.replace('-PERP', '')}
+                  </button>
+                ))}
               </div>
-            )}
+            </div>
           </div>
 
-          {positions.length > 0 && (
-            <button
-              onClick={() => setDrawerOpen(true)}
-              className="ps-card w-full p-5 text-left text-[14px] font-medium text-[#e2e8f0] hover:bg-[#1e232c]"
-            >
-              <span className="font-bold text-[#34d399]">{positions.length}</span> execution
-              {positions.length === 1 ? '' : 's'} saved in this browser. Open My positions →
-            </button>
+          <div className="fields">
+            <div>
+              <div className="field-head">
+                <span className="label">Total capital (USDG)</span>
+              </div>
+              <div className="field-value num">{formatUsd(totalUsdc)}</div>
+              <input
+                type="range"
+                min={50}
+                max={2000}
+                step={50}
+                value={totalUsdc}
+                aria-label="Total capital in USDG"
+                onChange={(e) => setTotalUsdc(Number(e.target.value))}
+                className="range"
+                style={rangeStyle(totalUsdc, 50, 2000)}
+              />
+            </div>
+
+            <div>
+              <div className="field-head">
+                <span className="label">
+                  Split: {hedgeRatioPct}% pm-AMM / {100 - hedgeRatioPct}% perp margin
+                </span>
+                <span className="field-inline num">
+                  {formatUsd(simulation.pmAllocationUsdc)} / {formatUsd(simulation.perpMarginUsdc)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={90}
+                step={5}
+                value={hedgeRatioPct}
+                aria-label="Capital split between pm-AMM and perp margin"
+                onChange={(e) => setHedgeRatioPct(Number(e.target.value))}
+                className="range"
+                style={rangeStyle(hedgeRatioPct, 10, 90)}
+              />
+            </div>
+
+            <div>
+              <div className="field-head">
+                <span className="label">Perp leverage</span>
+                <span className="field-inline num">{leverage}x</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={maxLev}
+                step={1}
+                value={leverage}
+                aria-label="Perp leverage"
+                onChange={(e) => setLeverage(Number(e.target.value))}
+                className="range"
+                style={rangeStyle(leverage, 1, maxLev)}
+              />
+            </div>
+          </div>
+
+          <div className="action-row">
+            <div className="action-stat">
+              <div className="label">Phoenix liquidation price</div>
+              <strong className="num">
+                {formatUsd(simulation.liquidationPrice)}{' '}
+                <span className="loss">({formatPct(-simulation.distanceToLiqPct)})</span>
+              </strong>
+            </div>
+            <div className="action-stat">
+              <div className="label">Max pm-AMM payout</div>
+              <strong className="num gain">+{formatUsd(simulation.pmMaxPayout)}</strong>
+            </div>
+            <Button tone="accent" onClick={() => setPreviewOpen(true)} disabled={!executable && publicKey !== null}>
+              {executable ? 'Inspect risk & sign' : 'Preview risk'}
+            </Button>
+          </div>
+
+          {publicKey && (
+            <div className="balance-row num">
+              <span className="label">USDG balance {usdgBalance === null ? '…' : formatUsd(usdgBalance)}</span>
+              {!selected.onchain && <span className="chip">Demo market · preview only</span>}
+              {selected.onchain && selected.resolvedOrExpired && <span className="chip">This market is closed</span>}
+            </div>
           )}
+
+          {status && (
+            <div className={`banner ${status.kind === 'ok' ? 'gain' : 'loss'}`}>
+              <p>{status.text}</p>
+              {status.sig && (
+                <TextLink href={explorerTxUrl(status.sig)} target="_blank" rel="noreferrer">
+                  View on Solana Explorer <ExternalLink {...icon} />
+                </TextLink>
+              )}
+            </div>
+          )}
+
+          {positions.length > 0 && (
+            <Button tone="ghost" className="btn-block stack-top" onClick={() => setDrawerOpen(true)}>
+              <span className="num gain">{positions.length}</span>
+              execution{positions.length === 1 ? '' : 's'} saved in this browser. Open My positions
+            </Button>
+          )}
+
+          <div className="chart-block">
+            <div className="chart-head">
+              <h3>Net PnL vs. underlying move</h3>
+              <span className="chip">Estimate · pre-sign</span>
+            </div>
+            <PayoffChart curve={simulation.curve} />
+          </div>
         </section>
       </main>
 
-      <footer className="max-w-7xl mx-auto w-full px-4 pb-10 text-[12px] text-[#5b6472]">
+      <footer className="app-foot">
         Devnet only. Estimates are not financial advice. pm-AMM leg executes on-chain; the Phoenix perp leg is recorded as a paired intent.
       </footer>
 
       <RiskPreviewModal
         open={previewOpen}
-        onClose={() => setPreviewOpen(false)}
+        onClose={closePreview}
         onConfirm={handleExecute}
         submitting={submitting}
         executable={executable}
@@ -877,7 +743,8 @@ export default function App() {
         error={status?.kind === 'err' ? status.text : null}
       />
 
-      <PositionsDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} positions={positions} onClear={clear} />
+      <PositionsDrawer open={drawerOpen} onClose={closeDrawer} positions={positions} onClear={clear} />
     </div>
   );
 }
+
