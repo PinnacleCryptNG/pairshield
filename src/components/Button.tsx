@@ -4,9 +4,9 @@ import type { ComponentPropsWithoutRef } from 'react';
 type Tone = 'accent' | 'ghost' | 'quiet';
 
 const hoverFill: Record<Tone, string> = {
-  accent: '#0a3258',
-  ghost: '#d5e2ee',
-  quiet: '#d5e2ee',
+  accent: '#f0c56e',
+  ghost: '#1c212c',
+  quiet: '#1c212c',
 };
 
 const spring = { type: 'spring' as const, stiffness: 520, damping: 34, mass: 0.65 };
@@ -51,7 +51,7 @@ export function TextLink({ className = '', children, ...rest }: LinkProps) {
   return (
     <motion.a
       className={`text-link ${className}`.trim()}
-      whileHover={reduce ? undefined : { color: '#0a3258' }}
+      whileHover={reduce ? undefined : { color: '#f6f1e7' }}
       transition={spring}
       {...rest}
     >

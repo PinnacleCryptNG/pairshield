@@ -70,7 +70,7 @@ export const PayoffChart: FC<Props> = ({ curve }) => {
                 textAnchor="end"
                 fontSize={11}
                 fill="var(--ink-faint)"
-                fontFamily="Atkinson Hyperlegible, sans-serif"
+                fontFamily="Geist, sans-serif"
               >
                 {formatSignedUsd(t, 0)}
               </text>
@@ -96,7 +96,7 @@ export const PayoffChart: FC<Props> = ({ curve }) => {
                     textAnchor="middle"
                     fontSize={11}
                     fill="var(--ink-faint)"
-                    fontFamily="Atkinson Hyperlegible, sans-serif"
+                    fontFamily="Geist, sans-serif"
                   >
                     {formatPct(m, 0)}
                   </text>

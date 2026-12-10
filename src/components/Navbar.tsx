@@ -51,19 +51,11 @@ export const Navbar: FC<Props> = ({ positionCount, onOpenPositions }) => {
       <div className="app-header-main">
         <div className="brand">
           <LogoMark className="brand-mark" />
-          <div className="brand-text">
-            <div className="brand-name">PairShield</div>
-            <div className="brand-sub" title="PREDICT pm-AMM × Phoenix Perps · Solana devnet">
-              PREDICT pm-AMM × Phoenix Perps · Solana devnet
-            </div>
-          </div>
+          <div className="brand-name">PairShield</div>
         </div>
 
         <div className="app-header-actions">
-          <div className="faucet-wrap">
-            {faucet}
-            <p className="faucet-note">{noteText}</p>
-          </div>
+          <div className="faucet-wrap">{faucet}</div>
 
           <Button tone="ghost" onClick={onOpenPositions} aria-label={`Positions, ${positionCount} saved`}>
             <ListOrdered {...icon} />
@@ -76,9 +68,14 @@ export const Navbar: FC<Props> = ({ positionCount, onOpenPositions }) => {
           </div>
         </div>
       </div>
-      <div className="header-faucet">
-        {faucet}
-        <p className="faucet-note">{noteText}</p>
+      <div className="header-faucet">{faucet}</div>
+      <div className="context-bar">
+        <span className="status-live">
+          <span className="status-dot" />
+          Devnet
+        </span>
+        <span>PREDICT pm-AMM × Phoenix Perps</span>
+        <span className="context-note">{noteText}</span>
       </div>
     </header>
   );

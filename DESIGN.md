@@ -1,45 +1,44 @@
 # Design
 
-PairShield reads as a clearing sheet: one light surface, hairline rules, and a single Prussian action color. Green and red are reserved for gains and losses.
+PairShield is a night desk. Near-black ground, ivory type, one gold action color. Green and red appear only on gains and losses.
+
+## References
+
+The mood is borrowed, not copied. See the pull request for the five sources and the one thing taken from each.
 
 ## Color
 
 | Token | Value | Role |
 | --- | --- | --- |
-| canvas | `#e7edf2` | Page |
-| canvas-raised | `#f7f9fb` | Tooltips, slider thumb |
-| ink | `#14202c` | Primary text |
-| ink-soft | `#3a4a5c` | Secondary text |
-| ink-faint | `#4d5e70` | Metadata |
-| rule | `#c5d0db` | Dividers |
-| rule-strong | `#6e8499` | Control borders |
-| accent | `#0c3b66` | Logo, primary buttons, selection, probability fill |
-| accent-hover | `#0a3258` | Primary hover |
-| on-accent | `#f4f8fb` | Text on accent |
-| gain | `#0d6b3c` | Positive money only |
-| loss | `#9f2218` | Negative money and adverse percents only |
-| tint | `#d5e2ee` | Selected row |
+| canvas | `#090b10` | Page |
+| canvas-raised | `#141820` | Tooltips and the modal field |
+| ink | `#f6f1e7` | Primary text |
+| ink-soft | `#c8c2b8` | Secondary text |
+| ink-faint | `#9c968c` | Labels and metadata |
+| rule | `rgba(246, 241, 231, 0.14)` | Dividers |
+| rule-strong | `rgba(246, 241, 231, 0.34)` | Control borders |
+| accent | `#e4b15a` | Logo, primary buttons, selection, probability fill |
+| accent-hover | `#f0c56e` | Primary hover |
+| on-accent | `#1a1408` | Text on gold |
+| gain | `#3dce8e` | Positive money only |
+| loss | `#ff6a6a` | Negative money and adverse percents only |
+| tint | `rgba(228, 177, 90, 0.14)` | Selected row |
 
-Checked pairs are at least 4.5:1 for text.
+Text pairs are at least 4.5:1.
 
 ## Type
 
-- Display: Bricolage Grotesque, self-hosted, headlines and the selected market title.
-- UI: Atkinson Hyperlegible, self-hosted, body, controls, and every number.
-- Numbers use tabular figures. Money is `$1,234.56`. Signed money is `+$1,234.56` or `−$1,234.56`. Percents carry a sign. Prices in the market list are cents (`68¢`).
+- Display: Sentient, self-hosted, weight 500. Headlines and the selected market question.
+- UI: Geist, self-hosted, weights 400, 500, and 600. Body, controls, and every number.
+- Geist has tabular figures and no slashed-zero feature. Prices stay open: `$420.00`.
+- Money is `$1,234.56`. Signed money is `+$1,234.56` or `−$1,234.56`. Market prices in the list stay in cents.
 
 ## Layout
 
-The landing is a header, a scrolling status line, a two-column first view (headline and the risk bars), and a four-stat footer. Below 860px the columns stack and the text links hide so Enter App stays one line.
+The wordmark is only the mark and the name. Network, slot, pm-AMM, hedges, and the estimated offset are a separate labeled rail. The protocol line sits in the hero, and again on its own row under the app header.
 
-The app is two columns divided by a rule. Markets are one list with Open and Closed tabs. The ticket is a form: stance, direction, three sliders, liquidation and payout, then the sign button, then the payoff chart.
+Markets are one list with Open and Closed tabs. The ticket shows stance, direction, size, then liquidation and payout beside the sign button. The payoff chart follows.
 
-Modals and the positions drawer are flat panels on a dim scrim. They trap focus, close on Escape, and stack the payoff matrix under 420px.
+## Motion
 
-## Icons and motion
-
-Lucide at stroke 1.5. The logo is three bars at the same stroke. The homepage bars scale up once over 320ms. `prefers-reduced-motion` skips that scale and the button press. Hover changes color only.
-
-## Not in this system
-
-No gradients, glows, glass, or nested cards. No second accent. shadcn is not installed: the sheet does not use its card kit, and the tokens live in `src/index.css`.
+The hero curve draws in over 380ms. The bars under it settle over 320ms each, staggered by 12ms. Hovering a bar changes its color and the buffer readout, not its size. A slow opacity tick marks Devnet as live. `prefers-reduced-motion` skips the draw, the stagger, and the tick.

@@ -78,42 +78,54 @@ export function TractionEdgeBar({
   return (
     <div className="status-strip" role="status">
       <div className="status-track">
-        <span className="status-live">
-          <span className="status-dot" />
-          RPC Live {liveSlot ? `#${liveSlot.toLocaleString()}` : ''}
-        </span>
-        <span>
-          pm-AMM: <strong className="status-strong num">EvWE…5yV</strong>
-        </span>
-        <span>
-          Verified Hedges: <strong className="status-strong num">{verifiedHedges}</strong>
-        </span>
+        <div className="rail-item">
+          <span className="rail-k">Network</span>
+          <span className="rail-v status-live">
+            <span className="status-dot" />
+            Devnet
+          </span>
+        </div>
+        <div className="rail-item">
+          <span className="rail-k">RPC slot</span>
+          <span className="rail-v num">{liveSlot ? `#${liveSlot.toLocaleString()}` : '—'}</span>
+        </div>
+        <div className="rail-item">
+          <span className="rail-k">pm-AMM</span>
+          <span className="rail-v num">EvWE…5yV</span>
+        </div>
+        <div className="rail-item">
+          <span className="rail-k">Verified hedges</span>
+          <span className="rail-v num">{verifiedHedges}</span>
+        </div>
         {walletTxs !== null && (
-          <span>
-            Wallet Devnet Txs: <strong className="status-strong num">{walletTxs}</strong>
-          </span>
+          <div className="rail-item">
+            <span className="rail-k">Wallet devnet txs</span>
+            <span className="rail-v num">{walletTxs}</span>
+          </div>
         )}
-        <span>
-          Est. Offset:{' '}
-          <strong className="num gain">
-            +{formatUsd(netOffset)} USDG ({coveragePct}% shield)
-          </strong>
-        </span>
-        {onSelectPreset && (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span>Quick Size:</span>
-            {[10, 25, 50].map((amt) => (
-              <button
-                key={amt}
-                type="button"
-                className="btn"
-                data-tone={hedgeSpend === amt ? 'accent' : 'ghost'}
-                onClick={() => onSelectPreset(amt)}
-              >
-                ${amt}
-              </button>
-            ))}
+        <div className="rail-item">
+          <span className="rail-k">Est. offset</span>
+          <span className="rail-v num gain">
+            +{formatUsd(netOffset)} USDG · {coveragePct}% shield
           </span>
+        </div>
+        {onSelectPreset && (
+          <div className="rail-item">
+            <span className="rail-k">Quick size</span>
+            <span className="rail-actions">
+              {[10, 25, 50].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  className="btn"
+                  data-tone={hedgeSpend === amt ? 'accent' : 'ghost'}
+                  onClick={() => onSelectPreset(amt)}
+                >
+                  ${amt}
+                </button>
+              ))}
+            </span>
+          </div>
         )}
       </div>
     </div>
