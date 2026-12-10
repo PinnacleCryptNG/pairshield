@@ -1,26 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { formatUsd } from '../lib/format';
+import { LiveBadge } from './LiveBadge';
+import { IconBlock, IconHedges, IconNetwork, IconOffset, IconProgram, IconWallet } from './Icons';
 
 interface TractionEdgeBarProps {
-  onSelectPreset?: (amountUsd: number) => void;
   selectedAmount?: number;
   impliedProb?: number;
   perpNotional?: number;
 }
 
-export function TractionEdgeBar({
-  onSelectPreset,
-  selectedAmount = 25,
-  impliedProb = 0.62,
-  perpNotional = 250,
-}: TractionEdgeBarProps) {
+/** Devnet averages ~400ms a slot. Between reads the counter keeps ticking at that pace. */
+const SLOT_MS = 400;
+
+/** Live devnet telemetry, shown as one card instead of a loose strip of labels. */
+export function TractionEdgeBar({ selectedAmount = 25, impliedProb = 0.62, perpNotional = 250 }: TractionEdgeBarProps) {
   const { connection } = useConnection();
   const { publicKey } = useWallet();
 
   const [liveSlot, setLiveSlot] = useState<number | null>(null);
   const [verifiedHedges, setVerifiedHedges] = useState<number>(0);
   const [walletTxs, setWalletTxs] = useState<number | null>(null);
+  const slotRef = useRef<HTMLSpanElement>(null);
+  const fetchedAt = useRef(0);
 
   const syncRealStats = useCallback(async () => {
     let localCount = 0;
@@ -43,6 +45,7 @@ export function TractionEdgeBar({
 
     try {
       const slot = await connection.getSlot('confirmed');
+      fetchedAt.current = Date.now();
       setLiveSlot(slot);
     } catch {
       /* slot is a status line, not a blocker */
@@ -69,6 +72,19 @@ export function TractionEdgeBar({
     };
   }, [syncRealStats]);
 
+  useEffect(() => {
+    if (liveSlot === null) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const paint = () => {
+      const est = liveSlot + (reduce ? 0 : Math.floor((Date.now() - fetchedAt.current) / SLOT_MS));
+      if (slotRef.current) slotRef.current.textContent = `#${est.toLocaleString()}`;
+    };
+    paint();
+    if (reduce) return;
+    const id = window.setInterval(paint, SLOT_MS);
+    return () => window.clearInterval(id);
+  }, [liveSlot]);
+
   const hedgeSpend = Math.max(1, Number(selectedAmount) || 25);
   const safeProb = Math.min(0.95, Math.max(0.05, impliedProb));
   const tokensMinted = +(hedgeSpend / safeProb).toFixed(2);
@@ -76,58 +92,65 @@ export function TractionEdgeBar({
   const coveragePct = Math.min(100, +((tokensMinted / Math.max(1, perpNotional)) * 100).toFixed(0));
 
   return (
-    <div className="status-strip" role="status">
-      <div className="status-track">
-        <div className="rail-item">
-          <span className="rail-k">Network</span>
-          <span className="rail-v status-live">
-            <span className="status-dot" />
-            Devnet
+    <section className="telemetry" aria-label="Live devnet status">
+      <div className="telemetry-head">
+        <span className="telemetry-title">Live from Solana devnet</span>
+        <LiveBadge>Synced</LiveBadge>
+      </div>
+      <div className="telemetry-grid" role="status">
+        <div className="tele">
+          <span className="tele-icon">
+            <IconNetwork size={16} />
+          </span>
+          <span className="tele-k">Network</span>
+          <span className="tele-v">Devnet</span>
+        </div>
+        <div className="tele">
+          <span className="tele-icon">
+            <IconBlock size={16} />
+          </span>
+          <span className="tele-k">RPC slot</span>
+          <span className="tele-v num" ref={slotRef}>
+            —
           </span>
         </div>
-        <div className="rail-item">
-          <span className="rail-k">RPC slot</span>
-          <span className="rail-v num">{liveSlot ? `#${liveSlot.toLocaleString()}` : '—'}</span>
+        <div className="tele">
+          <span className="tele-icon">
+            <IconProgram size={16} />
+          </span>
+          <span className="tele-k">pm-AMM program</span>
+          <span className="tele-v num">EvWE…5yV</span>
         </div>
-        <div className="rail-item">
-          <span className="rail-k">pm-AMM</span>
-          <span className="rail-v num">EvWE…5yV</span>
-        </div>
-        <div className="rail-item">
-          <span className="rail-k">Verified hedges</span>
-          <span className="rail-v num">{verifiedHedges}</span>
+        <div className="tele">
+          <span className="tele-icon">
+            <IconHedges size={16} />
+          </span>
+          <span className="tele-k">Verified hedges</span>
+          <span className="tele-v num">{verifiedHedges}</span>
         </div>
         {walletTxs !== null && (
-          <div className="rail-item">
-            <span className="rail-k">Wallet devnet txs</span>
-            <span className="rail-v num">{walletTxs}</span>
+          <div className="tele">
+            <span className="tele-icon">
+              <IconWallet size={16} />
+            </span>
+            <span className="tele-k">Wallet devnet txs</span>
+            <span className="tele-v num">{walletTxs}</span>
           </div>
         )}
-        <div className="rail-item">
-          <span className="rail-k">Est. offset</span>
-          <span className="rail-v num gain">
-            +{formatUsd(netOffset)} USDG · {coveragePct}% shield
+        <div className="tele tele-wide">
+          <span className="tele-icon gain">
+            <IconOffset size={16} />
+          </span>
+          <span className="tele-k">Est. offset on a {formatUsd(hedgeSpend, 0)} hedge</span>
+          <span className="tele-v num">
+            <span className="gain">+{formatUsd(netOffset)} USDG</span>
+            <span className="shield-meter" aria-label={`${coveragePct}% shield`}>
+              <span style={{ width: `${coveragePct}%` }} />
+            </span>
+            <span className="tele-sub">{coveragePct}% shield</span>
           </span>
         </div>
-        {onSelectPreset && (
-          <div className="rail-item">
-            <span className="rail-k">Quick size</span>
-            <span className="rail-actions">
-              {[10, 25, 50].map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  className="btn"
-                  data-tone={hedgeSpend === amt ? 'accent' : 'ghost'}
-                  onClick={() => onSelectPreset(amt)}
-                >
-                  ${amt}
-                </button>
-              ))}
-            </span>
-          </div>
-        )}
       </div>
-    </div>
+    </section>
   );
 }

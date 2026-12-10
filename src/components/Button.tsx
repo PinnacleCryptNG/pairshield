@@ -3,13 +3,7 @@ import type { ComponentPropsWithoutRef } from 'react';
 
 type Tone = 'accent' | 'ghost' | 'quiet';
 
-const hoverFill: Record<Tone, string> = {
-  accent: '#f0c56e',
-  ghost: '#1c212c',
-  quiet: '#1c212c',
-};
-
-const spring = { type: 'spring' as const, stiffness: 520, damping: 34, mass: 0.65 };
+const spring = { type: 'spring' as const, stiffness: 520, damping: 30, mass: 0.6 };
 
 type ButtonProps = Omit<
   ComponentPropsWithoutRef<'button'>,
@@ -18,6 +12,7 @@ type ButtonProps = Omit<
   tone?: Tone;
 };
 
+/** Hover color lives in CSS. Motion only handles the press, so neighbors never shift. */
 export function Button({
   tone = 'ghost',
   className = '',
@@ -34,8 +29,7 @@ export function Button({
       disabled={disabled}
       data-tone={tone}
       className={`btn ${className}`.trim()}
-      whileHover={idle ? undefined : { backgroundColor: hoverFill[tone] }}
-      whileTap={idle ? undefined : { scale: 0.98 }}
+      whileTap={idle ? undefined : { scale: 0.97 }}
       transition={spring}
       {...rest}
     >
@@ -44,18 +38,12 @@ export function Button({
   );
 }
 
-type LinkProps = Omit<ComponentPropsWithoutRef<'a'>, 'onAnimationStart' | 'onDrag' | 'onDragStart' | 'onDragEnd'>;
+type LinkProps = ComponentPropsWithoutRef<'a'>;
 
 export function TextLink({ className = '', children, ...rest }: LinkProps) {
-  const reduce = useReducedMotion();
   return (
-    <motion.a
-      className={`text-link ${className}`.trim()}
-      whileHover={reduce ? undefined : { color: '#f6f1e7' }}
-      transition={spring}
-      {...rest}
-    >
+    <a className={`text-link ${className}`.trim()} {...rest}>
       {children}
-    </motion.a>
+    </a>
   );
 }
