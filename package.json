@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@aomi-labs/widget": "^6.0.2",
     "@ellipsis-labs/rise": "^0.13.0",
     "@solana/spl-token": "^0.4.15",
     "@solana/wallet-adapter-base": "^0.9.28",
@@ -21,7 +22,8 @@
     "lucide-react": "^1.88.0",
     "motion": "^15.0.2",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "viem": "^2.58.13"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

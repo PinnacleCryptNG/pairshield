@@ -6,15 +6,18 @@ import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import { requestDevnetSol } from '../lib/devnet';
 import { LogoMark } from './LogoMark';
 import { LiveBadge } from './LiveBadge';
-import { IconBack, IconFaucet, IconPositions } from './Icons';
+import { preloadAomiChat } from '../lib/aomi';
+import { IconBack, IconFaucet, IconPositions, IconSpark } from './Icons';
 
 interface Props {
   positionCount: number;
   onOpenPositions: () => void;
+  onAskAomi: () => void;
+  aomiOpen: boolean;
   onBack: () => void;
 }
 
-export const Navbar: FC<Props> = ({ positionCount, onOpenPositions, onBack }) => {
+export const Navbar: FC<Props> = ({ positionCount, onOpenPositions, onAskAomi, aomiOpen, onBack }) => {
   const { connection } = useConnection();
   const { publicKey } = useWallet();
   const [busy, setBusy] = useState(false);
@@ -64,6 +67,19 @@ export const Navbar: FC<Props> = ({ positionCount, onOpenPositions, onBack }) =>
           >
             <IconFaucet size={18} className={busy ? 'bob' : undefined} />
             <span className="lbl">{busy ? 'Requesting…' : 'Devnet SOL'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onAskAomi}
+            onMouseEnter={preloadAomiChat}
+            onFocus={preloadAomiChat}
+            aria-pressed={aomiOpen}
+            aria-label="Ask Aomi"
+          >
+            <IconSpark size={18} />
+            <span className="lbl">Ask Aomi</span>
           </button>
 
           <button

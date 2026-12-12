@@ -14,6 +14,7 @@ import {
   IconRefresh,
   IconScale,
   IconShieldSign,
+  IconSpark,
   IconTarget,
   IconWallet,
 } from './components/Icons';
@@ -24,6 +25,7 @@ import { Button, TextLink } from './components/Button';
 import { RiskPreviewModal } from './components/RiskPreviewModal';
 import { PayoffChart } from './components/PayoffChart';
 import { PositionsDrawer } from './components/PositionsDrawer';
+import { AskAomiDrawer } from './components/AskAomiDrawer';
 import { AnimatedNumber } from './components/AnimatedNumber';
 import { formatCents, formatPct, formatUsd } from './lib/format';
 import {
@@ -269,6 +271,16 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string; sig?: string } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [aomiOpen, setAomiOpen] = useState(false);
+  const openAomi = useCallback(() => {
+    setDrawerOpen(false);
+    setAomiOpen(true);
+  }, []);
+  const closeAomi = useCallback(() => setAomiOpen(false), []);
+  const openPositions = useCallback(() => {
+    setAomiOpen(false);
+    setDrawerOpen(true);
+  }, []);
   const closePreview = useCallback(() => setPreviewOpen(false), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const [usdgBalance, setUsdgBalance] = useState<number | null>(null);
@@ -532,8 +544,22 @@ export default function App() {
     }
   };
 
+  const aomiTicket = {
+    marketTitle: selected.title,
+    stance,
+    perpSymbol,
+    perpDirection,
+    hedgeRatioPct,
+  };
+  const aomi = <AskAomiDrawer open={aomiOpen} onClose={closeAomi} ticket={entered ? aomiTicket : undefined} />;
+
   if (!entered) {
-    return <Landing onEnter={enterApp} />;
+    return (
+      <>
+        <Landing onEnter={enterApp} onAskAomi={openAomi} />
+        {aomi}
+      </>
+    );
   }
 
   const visibleMarkets = marketPane === 'open' ? openMarkets : closedMarkets;
@@ -553,8 +579,15 @@ export default function App() {
   const marketToneText = selected.onchain ? (selected.resolvedOrExpired ? 'Closed' : 'Live on devnet') : 'Demo market';
 
   return (
+    <>
     <motion.div className="app" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
-      <Navbar positionCount={positions.length} onOpenPositions={() => setDrawerOpen(true)} onBack={goHome} />
+      <Navbar
+        positionCount={positions.length}
+        onOpenPositions={openPositions}
+        onAskAomi={openAomi}
+        aomiOpen={aomiOpen}
+        onBack={goHome}
+      />
 
       <main className="workspace">
         {/* ---------------- Markets ---------------- */}
@@ -896,6 +929,11 @@ export default function App() {
               {publicKey && selected.onchain && selected.resolvedOrExpired && <span className="fine">This market is closed.</span>}
             </div>
 
+            <Button tone="ghost" className="btn-block aomi-ask" onClick={openAomi}>
+              <IconSpark size={16} />
+              Ask Aomi about this hedge
+            </Button>
+
             <AnimatePresence>
               {status && (
                 <motion.div
@@ -918,7 +956,7 @@ export default function App() {
             </AnimatePresence>
 
             {positions.length > 0 && (
-              <Button tone="ghost" className="btn-block" onClick={() => setDrawerOpen(true)}>
+              <Button tone="ghost" className="btn-block" onClick={openPositions}>
                 <IconPositions size={16} />
                 <span className="num gain">{positions.length}</span>
                 execution{positions.length === 1 ? '' : 's'} saved in this browser
@@ -983,5 +1021,7 @@ export default function App() {
 
       <PositionsDrawer open={drawerOpen} onClose={closeDrawer} positions={positions} onClear={clear} />
     </motion.div>
+    {aomi}
+    </>
   );
 }

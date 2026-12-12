@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { Button } from './Button';
+import { preloadAomiChat } from '../lib/aomi';
 import { LogoMark } from './LogoMark';
 import { TractionEdgeBar } from './TractionEdgeBar';
 import { HeroSimulator } from './HeroSimulator';
@@ -25,7 +26,7 @@ const STEPS = [
   },
 ] as const;
 
-export function Landing({ onEnter }: { onEnter: () => void }) {
+export function Landing({ onEnter, onAskAomi }: { onEnter: () => void; onAskAomi: () => void }) {
   const reduce = useReducedMotion();
   const rise = (delay: number) =>
     reduce
@@ -93,6 +94,9 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
           <motion.div className="hero-ctas" {...rise(0.55)}>
             <Button tone="accent" className="btn-lg" onClick={onEnter}>
               Try PairShield on devnet
+            </Button>
+            <Button tone="ghost" className="btn-lg" onClick={onAskAomi} onMouseEnter={preloadAomiChat} onFocus={preloadAomiChat}>
+              Ask Aomi
             </Button>
             <a className="btn btn-lg" href="#how">
               How it works

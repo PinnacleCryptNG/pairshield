@@ -1332,10 +1332,115 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 .modal:focus { outline: none; }
 
+/* ---------- Ask Aomi ---------- */
+.ask-aomi-root { z-index: 48; }
+.drawer.ask-aomi {
+  width: min(560px, 100%);
+  max-width: 100%;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.ask-aomi-head { align-items: center; }
+.ask-aomi-title { min-width: 0; }
+.ask-aomi-title h2 { overflow-wrap: anywhere; }
+.ask-aomi-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0 20px 14px;
+}
+.ask-aomi-prompts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  transition: background-color 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease);
+}
+.ask-aomi-prompts button:disabled { opacity: 0.55; cursor: progress; }
+.ask-aomi-prompts-quiet { padding-bottom: 12px; }
+.ask-aomi-note { margin: 0 20px 12px; color: var(--ink-2); font-size: 0.8125rem; }
+.ask-aomi-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+.aomi-fallback { margin: 0; padding: 28px 20px; color: var(--ink-2); }
+.aomi-ask { white-space: normal; }
+.icon-btn[aria-pressed="true"] { background: rgba(237, 241, 247, 0.08); border-color: var(--line-2); }
+.icon-btn[aria-pressed="true"] svg { color: var(--ink); }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ask-aomi .aomi-widget.dark {
+  --aomi-paper: #0e1525;
+  --aomi-panel: #141d31;
+  --aomi-ink: #edf1f7;
+  --aomi-g0: #0a0f1c;
+  --aomi-g1: #1a2540;
+  --aomi-g1-soft: #141d31;
+  --aomi-g2: #7f8aa1;
+  --aomi-line: rgba(237, 241, 247, 0.14);
+  --aomi-g3: #a9b3c6;
+  --aomi-g4: #edf1f7;
+  --font-geist-sans: var(--font-sans);
+}
+.ask-aomi [data-testid="aomi-frame"] {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ask-aomi .aui-thread-welcome-suggestions { display: none; }
+.ask-aomi .aui-thread-welcome-root .pointer-events-none { font-size: 0 !important; }
+.ask-aomi .aui-thread-welcome-root .pointer-events-none::after {
+  content: "Ask about a hedge, a devnet balance, or a simulated transfer";
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+@media (hover: hover) {
+  .ask-aomi-prompts button:hover:not(:disabled) {
+    background: rgba(237, 241, 247, 0.06);
+    border-color: var(--line-2);
+    color: var(--ink);
+  }
+}
+@media (max-width: 719px) {
+  .drawer.ask-aomi { width: 100%; }
+}
+
 /* Phone header: back + logo mark on the left, actions on the right, nothing overlapping. */
 .app-header-actions { flex: none; }
 @media (max-width: 480px) {
   .app-header .brand-name { display: none; }
   .app-header-main { gap: 8px; }
+  .app-header-actions { gap: 4px; }
+  .wallet-adapter-button { max-width: 7rem; }
   .market-list { max-height: 264px; }
 }
